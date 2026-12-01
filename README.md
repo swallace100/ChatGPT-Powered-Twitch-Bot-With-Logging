@@ -16,6 +16,7 @@ This bot keeps **offline Twitch chats alive** by telling jokes, sharing trivia, 
 
 - **Modern EventSub listener** (no deprecated IRC)
 - **OpenAI integration** for text + image generation
+- **Local LLM option**: run text commands on Ollama, LM Studio or any OpenAI-compatible server, with no API costs
 - **Built-in fun commands**:
   | Command | Description |
   |----------|-------------|
@@ -73,7 +74,7 @@ make install-dev
 
 - Acounts
   - Twitch Dev account: [Twitch Dev Console](https://dev.twitch.tv/console/apps)
-  - OpenAPI API Key: [OpenAI API Dashboard](https://platform.openai.com/api-keys)
+  - OpenAI API Key: [OpenAI API Dashboard](https://platform.openai.com/api-keys) (not needed if you run a local LLM; see below)
 
 ## 🔑 Configuration
 
@@ -104,6 +105,31 @@ python get_tokens.py
 ```
 
 The script will guide you through Twitch’s Device Code flow, open your browser, and update `resources/appSettings.env` automatically.
+
+### 🖥️ Running with a free local LLM (optional)
+
+Every command normally costs an OpenAI API call. To avoid that, run a model on your own machine with any OpenAI-compatible server and point the bot at it. Example with [Ollama](https://ollama.com):
+
+```bash
+ollama pull llama3.2
+```
+
+Then in `resources/appSettings.env`:
+
+```env
+OPENAI_API_KEY=
+OPENAI_BASE_URL=http://localhost:11434/v1
+OPENAI_MODEL=llama3.2
+```
+
+For LM Studio, use `http://localhost:1234/v1` and the model name it shows. The same settings work for hosted OpenAI-compatible providers too; set `OPENAI_API_KEY` to that provider's key.
+
+Notes:
+
+- No API key is needed for a local server.
+- `$image` is turned off when `OPENAI_BASE_URL` is set, because most local servers can't generate images. Set `IMAGES_ENABLED=true` if yours can.
+- Replies are only as good as the model you pick, and a large model on a slow machine may hit the 30-second request timeout. Small instruction-tuned models (3B–8B) are a good starting point.
+- Leave `OPENAI_BASE_URL` and `OPENAI_MODEL` blank to keep using OpenAI with `gpt-4o-mini`.
 
 ## 🚀 Usage
 
@@ -161,7 +187,7 @@ pytest --cov=bot
 
 - Python 3.13+
 - Twitch EventSub API → [docs](https://dev.twitch.tv/docs/eventsub)
-- OpenAI API for chat + image generation
+- OpenAI API (or any OpenAI-compatible server, such as Ollama) for chat + image generation
 - dotenv for environment management
 - Ruff + Black + pre-commit for linting/formatting
 - pytest for testing

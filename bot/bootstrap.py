@@ -13,6 +13,8 @@ from bot.services.openai_service import OpenAIService
 __all__ = [
     "ENV_PATH",
     "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+    "OPENAI_MODEL",
     "CLIENT_ID",
     "ACCESS_TOKEN",
     "BOT_USER_ID",
@@ -46,6 +48,16 @@ def _require(keys: list[tuple[str, str]]) -> None:
         )
 
 
+def _parse_bool(val: str | None) -> bool | None:
+    """Parse a true/false env value; return None when unset or unrecognized."""
+    v = (val or "").strip().lower()
+    if v in {"1", "true", "yes", "on"}:
+        return True
+    if v in {"0", "false", "no", "off"}:
+        return False
+    return None
+
+
 def _load_env(env_path: str | os.PathLike = ENV_PATH) -> None:
     """Load environment variables from the given .env path if it exists."""
     p = Path(env_path)
@@ -62,6 +74,10 @@ def _load_env(env_path: str | os.PathLike = ENV_PATH) -> None:
 _load_env(ENV_PATH)
 
 OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+# Optional: point at any OpenAI-compatible server, e.g. a local Ollama instance.
+OPENAI_BASE_URL: str = os.getenv("OPENAI_BASE_URL", "") or ""
+OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "") or ""
+IMAGES_ENABLED: bool | None = _parse_bool(os.getenv("IMAGES_ENABLED"))
 CLIENT_ID: str = os.getenv("TWITCH_CLIENT_ID", "") or ""
 ACCESS_TOKEN: str = os.getenv("TWITCH_ACCESS_TOKEN", "") or ""
 BOT_USER_ID: str = os.getenv("TWITCH_BOT_ID", "") or ""  # numeric string
@@ -82,5 +98,11 @@ _require(
 
 # Command registry + OpenAI service (initialized once per process)
 registry: CommandRegistry = CommandRegistry(prefixes=PREFIXES)
-openai_service: OpenAIService = OpenAIService(api_key=OPENAI_API_KEY, log_dir=LOG_DIR)
+openai_service: OpenAIService = OpenAIService(
+    api_key=OPENAI_API_KEY,
+    log_dir=LOG_DIR,
+    base_url=OPENAI_BASE_URL or None,
+    model=OPENAI_MODEL or None,
+    images_enabled=IMAGES_ENABLED,
+)
 register_builtins(registry, openai_service)
