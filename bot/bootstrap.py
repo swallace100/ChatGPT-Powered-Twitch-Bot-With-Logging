@@ -6,12 +6,14 @@ from typing import Tuple
 
 from dotenv import load_dotenv
 
-from bot.channel_state import IMAGES_MODES, ChannelSettings, ChannelState
+from bot.channel_state import ACCESS_MODES, ChannelSettings, ChannelState
 from bot.commands import (
     CommandRegistry,
+    RecapCommand,
     register_builtins,
     register_custom_commands,
     register_mod_commands,
+    register_recap,
 )
 from bot.customization import (
     load_custom_commands,
@@ -40,6 +42,7 @@ __all__ = [
     "channel_state",
     "llm_service",
     "timed_messenger",
+    "recap_command",
 ]
 
 
@@ -84,10 +87,15 @@ def _parse_seconds(val: str | None, default: float) -> float:
     return n if n >= 0 else default
 
 
+def _parse_access_mode(val: str | None, default: str = "off") -> str:
+    """Parse an off/on/mods setting; anything else means `default`."""
+    v = (val or "").strip().lower()
+    return v if v in ACCESS_MODES else default
+
+
 def _parse_images_mode(val: str | None) -> str:
     """Parse IMAGES_MODE (off, on, mods); anything else means off."""
-    v = (val or "").strip().lower()
-    return v if v in IMAGES_MODES else "off"
+    return _parse_access_mode(val, default="off")
 
 
 def _load_env(env_path: str | os.PathLike = ENV_PATH) -> None:
@@ -109,10 +117,14 @@ _load_env(ENV_PATH)
 LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "") or ""
 LLM_MODEL: str = os.getenv("LLM_MODEL", "") or ""
 LLM_API_KEY: str = os.getenv("LLM_API_KEY", "") or ""  # blank for local servers
-# $image: off, on (everyone), or mods (mods, VIPs and broadcaster)
 # Short personality line; resources/personality.txt takes precedence if it exists
 BOT_PERSONALITY: str = load_personality(os.getenv("BOT_PERSONALITY", "") or "")
+# $image: off, on (everyone), or mods (mods, VIPs and broadcaster)
 IMAGES_MODE: str = _parse_images_mode(os.getenv("IMAGES_MODE"))
+# $recap: off, on (default) or mods; window in minutes; seconds between recaps
+RECAP_MODE: str = _parse_access_mode(os.getenv("RECAP_MODE"), default="on")
+RECAP_MINUTES: float = _parse_seconds(os.getenv("RECAP_MINUTES"), 15) or 15
+RECAP_COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("RECAP_COOLDOWN_SECONDS"), 300)
 # Seconds after a bot reply before the channel / the same viewer can trigger another
 COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("COOLDOWN_SECONDS"), 10)
 USER_COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("USER_COOLDOWN_SECONDS"), 30)
@@ -148,6 +160,8 @@ channel_state: ChannelState = ChannelState(
         images_mode=IMAGES_MODE,
         cooldown_seconds=COOLDOWN_SECONDS,
         user_cooldown_seconds=USER_COOLDOWN_SECONDS,
+        recap_mode=RECAP_MODE,
+        recap_cooldown_seconds=RECAP_COOLDOWN_SECONDS,
     )
 )
 llm_service: LLMService = LLMService(
@@ -158,6 +172,16 @@ llm_service: LLMService = LLMService(
     personality=BOT_PERSONALITY,
 )
 register_builtins(registry, llm_service, channel_state)
+recap_command: RecapCommand = register_recap(
+    registry,
+    RecapCommand(
+        llm_service,
+        channel_state,
+        log_dir=LOG_DIR,
+        default_minutes=RECAP_MINUTES,
+        prefixes=PREFIXES,
+    ),
+)
 register_mod_commands(registry, channel_state)
 # Custom text commands from resources/commands.json (registered last so they
 # can't replace built-in or mod commands)

@@ -30,7 +30,8 @@ This bot keeps **Twitch chats lively**, live or offline, by telling jokes, shari
   | `$touchgrass` | Gentle self-care reminders |
   | `$trivia` | Surprising trivia facts |
   | `$image <desc>` | AI-generated images (off, on, or mods/VIPs only) |
-- **Mod controls**: pause the bot, change cooldowns and image access from chat
+  | `$recap [minutes]` | AI summary of recent chat for people who just arrived |
+- **Mod controls**: pause the bot, change cooldowns, and control who can use images and recaps from chat
 - **Make it yours**: give the bot a personality, add text commands like `$discord`, and post timed messages while chat is active
 - **Structured chat logging** to `logs/<channel>/<date>/`
 - **Per-channel and per-viewer cooldowns** to avoid spam
@@ -50,7 +51,8 @@ bot/
     __init__.py
     registry.py        # CommandRegistry + CommandContext
     builtins.py        # about, inputs, joke, nickname, story, trivia, image
-    mod.py             # mod-only controls: bot, cooldown, images, modhelp
+    mod.py             # mod-only controls: bot, cooldown, images, recapmode, modhelp
+    recap.py           # $recap: summarize recent chat from the logs
     custom.py          # text commands from resources/commands.json
   services/
     llm_service.py     # Text + image generation via any compatible LLM server
@@ -125,6 +127,9 @@ Bot behavior settings:
 | `IMAGES_MODE` | `off` | Who can use `$image`: `off`, `on` (everyone), or `mods` (mods, VIPs and the broadcaster). Only turn it on if your LLM server supports image generation. |
 | `COOLDOWN_SECONDS` | `10` | After the bot replies, how long before anyone in that channel can trigger another command. |
 | `USER_COOLDOWN_SECONDS` | `30` | How long before the same viewer can use a command again. |
+| `RECAP_MODE` | `on` | Who can use `$recap`: `off`, `on` (everyone), or `mods` (mods, VIPs and the broadcaster). |
+| `RECAP_MINUTES` | `15` | Minutes of chat `$recap` summarizes when no number is given (max 120). |
+| `RECAP_COOLDOWN_SECONDS` | `300` | Time between recaps in a channel. |
 
 Then run the helper to obtain a valid Twitch access token:
 
@@ -202,10 +207,18 @@ Moderators and the broadcaster can control the bot from chat. Viewers and VIPs c
 | `$bot off` / `$bot on` | Pause or resume the bot's regular commands. Chat is still logged while paused. |
 | `$cooldown <seconds>` | Set the channel cooldown (0–3600). With no number, shows the current cooldowns. |
 | `$cooldown user <seconds>` | Set the per-viewer cooldown (0–3600). |
+| `$cooldown recap <seconds>` | Set the time between recaps (0–3600). |
+| `$recapmode off\|on\|mods` | Change who can use `$recap`. |
 | `$images off\|on\|mods` | Change who can use `$image`. |
 | `$modhelp` | List the mod commands. |
 
 Changes apply only to the channel they're typed in and last until the bot restarts; the env file sets the starting values.
+
+### 📝 Chat recaps
+
+`$recap` summarizes the last 15 minutes of chat (or `$recap 30` for 30, up to 120) in two or three sentences, so viewers who just arrived can catch up. It reads the bot's own chat logs, so it only covers time the bot was running. Commands are left out. The bot's own replies are kept, labelled as the bot, because chat often reacts to them (a joke everyone's laughing at makes no sense without the joke); its earlier recaps and timed messages are left out.
+
+Each recap is one AI request with up to about 6,000 characters of chat, more than other commands use. That's free on a local model; on a paid provider, keep `RECAP_COOLDOWN_SECONDS` high or set `RECAP_MODE=mods`.
 
 ### 🎨 Customizing the bot
 

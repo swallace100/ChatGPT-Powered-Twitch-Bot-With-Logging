@@ -9,12 +9,14 @@ from __future__ import annotations
 
 from typing import Optional
 
-from bot.channel_state import IMAGES_MODES, MAX_COOLDOWN_SECONDS, ChannelState
+from bot.channel_state import ACCESS_MODES, MAX_COOLDOWN_SECONDS, ChannelState
 
 from .registry import CommandContext, CommandRegistry
 
 # Public mod command names, in the order `modhelp` lists them.
-MOD_COMMANDS: tuple[str, ...] = ("bot", "cooldown", "images", "modhelp")
+MOD_COMMANDS: tuple[str, ...] = ("bot", "cooldown", "images", "recapmode", "modhelp")
+
+_WHO = {"off": "turned off", "on": "on for everyone", "mods": "on for mods and VIPs"}
 
 _ON = {"on", "enable", "resume", "start"}
 _OFF = {"off", "disable", "pause", "stop"}
@@ -50,19 +52,20 @@ class ModCommands:
         return f"🤖 Bot is {status}. Use {self.prefix}bot on|off."
 
     async def cooldown(self, ctx: CommandContext, arg: str) -> Optional[str]:
-        """Show or set cooldowns: cooldown <seconds> | cooldown user <seconds>."""
+        """Show or set cooldowns: cooldown [user|recap] <seconds>."""
         s = self.state.settings(ctx.channel_login)
         parts = arg.lower().split()
         usage = (
             f"⏱️ Cooldown {_fmt_seconds(s.cooldown_seconds)}, per viewer "
-            f"{_fmt_seconds(s.user_cooldown_seconds)}. Use {self.prefix}cooldown "
-            f"<seconds> or {self.prefix}cooldown user <seconds>."
+            f"{_fmt_seconds(s.user_cooldown_seconds)}, recap "
+            f"{_fmt_seconds(s.recap_cooldown_seconds)}. Use {self.prefix}cooldown "
+            f"[user|recap] <seconds>."
         )
         if not parts:
             return usage
 
-        per_user = parts[0] == "user"
-        value = parts[1] if per_user and len(parts) > 1 else parts[0]
+        kind = parts[0] if parts[0] in ("user", "recap") else "channel"
+        value = parts[1] if kind != "channel" and len(parts) > 1 else parts[0]
         try:
             seconds = float(value)
         except ValueError:
@@ -70,9 +73,12 @@ class ModCommands:
         if not 0 <= seconds <= MAX_COOLDOWN_SECONDS:
             return f"⏱️ Pick a value from 0 to {MAX_COOLDOWN_SECONDS} seconds."
 
-        if per_user:
+        if kind == "user":
             s.user_cooldown_seconds = seconds
             return f"⏱️ Per-viewer cooldown set to {_fmt_seconds(seconds)}."
+        if kind == "recap":
+            s.recap_cooldown_seconds = seconds
+            return f"⏱️ Recap cooldown set to {_fmt_seconds(seconds)}."
         s.cooldown_seconds = seconds
         return f"⏱️ Channel cooldown set to {_fmt_seconds(seconds)}."
 
@@ -80,22 +86,26 @@ class ModCommands:
         """Show or set who can use the image command: images off|on|mods."""
         s = self.state.settings(ctx.channel_login)
         choice = arg.strip().lower()
-        if choice in IMAGES_MODES:
+        if choice in ACCESS_MODES:
             s.images_mode = choice
-            who = {
-                "off": "turned off",
-                "on": "on for everyone",
-                "mods": "on for mods and VIPs",
-            }[choice]
-            return f"🖼️ Images {who}."
+            return f"🖼️ Images {_WHO[choice]}."
         return f"🖼️ Images are {s.images_mode}. " f"Use {self.prefix}images off|on|mods."
+
+    async def recapmode(self, ctx: CommandContext, arg: str) -> Optional[str]:
+        """Show or set who can use the recap command: recapmode off|on|mods."""
+        s = self.state.settings(ctx.channel_login)
+        choice = arg.strip().lower()
+        if choice in ACCESS_MODES:
+            s.recap_mode = choice
+            return f"📝 Recaps {_WHO[choice]}."
+        return f"📝 Recaps are {s.recap_mode}. Use {self.prefix}recapmode off|on|mods."
 
     async def modhelp(self, ctx: CommandContext, arg: str) -> Optional[str]:
         """List the mod commands."""
         p = self.prefix
         return (
-            f"🛡️ Mod commands: {p}bot on|off, {p}cooldown <s>, "
-            f"{p}cooldown user <s>, {p}images off|on|mods"
+            f"🛡️ Mod commands: {p}bot on|off, {p}cooldown [user|recap] <s>, "
+            f"{p}images off|on|mods, {p}recapmode off|on|mods"
         )
 
 
