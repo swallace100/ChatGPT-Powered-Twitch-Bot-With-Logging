@@ -1,6 +1,6 @@
 [project]
 name = "twitch-ai-chatbot"
-version = "0.1.0"
+version = "1.0.0"
 description = "AI-powered Twitch Chat Bot using local or hosted LLMs + EventSub WebSocket"
 authors = [{ name = "Steven Wallace" }]
 readme = "README.md"

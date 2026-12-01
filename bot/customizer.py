@@ -235,7 +235,11 @@ class Customizations:
         if taken:
             p = self.registry.prefixes[0]
             names = ", ".join(p + n for n in taken)
-            what = "is already a built-in command" if len(taken) == 1 else "are built-in commands"
+            what = (
+                "is already a built-in command"
+                if len(taken) == 1
+                else "are built-in commands"
+            )
             raise CustomizationError(f"{names} {what}. Pick another name.")
         write_json(self.paths.commands, commands)
         self._set_commands(commands)
