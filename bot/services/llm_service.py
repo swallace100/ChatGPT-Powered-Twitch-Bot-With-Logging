@@ -5,35 +5,34 @@ from base64 import b64decode
 from datetime import datetime
 from typing import Optional, Tuple
 
+# The `openai` package is used only as a generic HTTP client: its chat
+# completions format is the de facto standard spoken by Ollama, LM Studio,
+# llama.cpp, vLLM and most hosted providers.
 from openai import OpenAI
 
-DEFAULT_CHAT_MODEL = "gpt-4o-mini"
 DEFAULT_IMAGE_SIZE = "1024x1024"
 
 
-# The OpenAI SDK refuses an empty key, but local servers (Ollama, LM Studio,
-# llama.cpp) ignore it, so this stands in when a base URL is set without a key.
+# The client library refuses an empty key, but local servers ignore it,
+# so this stands in when a base URL is set without a key.
 LOCAL_PLACEHOLDER_KEY = "not-needed"
 
 IMAGE_UNAVAILABLE_MSG = "Image generation isn't available with this bot's AI setup."
 
 
-class OpenAIService:
-    """Thin wrapper around the OpenAI SDK for text and image generation.
+class LLMService:
+    """Provider-neutral client for text and image generation.
 
-    Works with OpenAI itself or any OpenAI-compatible server, including local
-    LLM runners such as Ollama or LM Studio.
+    Talks to any server that implements the common `/v1/chat/completions` API,
+    such as a local Ollama or LM Studio instance or a hosted provider.
 
     Args:
-        api_key: Optional API key. If omitted, reads OPENAI_API_KEY from the env.
-            Not required when `base_url` points at a local server.
+        api_key: API key for a hosted provider. Not needed for a local server.
         log_dir: Base directory used when saving generated images from base64.
-        base_url: Optional OpenAI-compatible endpoint (e.g. http://localhost:11434/v1).
-            If omitted, the official OpenAI API is used.
-        model: Chat model name. Defaults to DEFAULT_CHAT_MODEL.
-        images_enabled: Whether `image()` calls the API. Defaults to True for the
-            official OpenAI API and False when a custom `base_url` is set, since
-            most local servers do not offer image generation.
+        base_url: Server endpoint (e.g. http://localhost:11434/v1).
+        model: Chat model name on that server (e.g. llama3.2).
+        images_enabled: Whether `image()` calls the API. Off by default, since
+            most servers do not offer image generation.
 
     Notes:
         - `chat()` returns a plain string (or None on failure).
@@ -44,25 +43,16 @@ class OpenAIService:
 
     def __init__(
         self,
+        base_url: str,
+        model: str,
         api_key: str | None = None,
         log_dir: str = "logs",
-        base_url: str | None = None,
-        model: str | None = None,
-        images_enabled: bool | None = None,
+        images_enabled: bool = False,
     ) -> None:
-        key = api_key or os.getenv("OPENAI_API_KEY", "")
-        base_url = base_url or None
-        if not key and base_url:
-            key = LOCAL_PLACEHOLDER_KEY
-        elif not key:
-            # Not fatal—methods will still run and raise within try/except—but this helps debugging.
-            print("OpenAIService: WARNING: OPENAI_API_KEY is not set.")
-        self._client = OpenAI(api_key=key, base_url=base_url)
+        self._client = OpenAI(api_key=api_key or LOCAL_PLACEHOLDER_KEY, base_url=base_url)
         self._log_dir = log_dir
-        self.model = model or DEFAULT_CHAT_MODEL
-        self.images_enabled = (
-            images_enabled if images_enabled is not None else base_url is None
-        )
+        self.model = model
+        self.images_enabled = images_enabled
 
     # ---------- Text ----------
 
@@ -89,11 +79,11 @@ class OpenAIService:
                 model=model or self.model,
                 messages=[{"role": "system", "content": prompt}],
                 temperature=temperature,
-                timeout=timeout,  # supported by OpenAI python client
+                timeout=timeout,
             )
             return (resp.choices[0].message.content or "").strip()
         except Exception as e:
-            print("OpenAI error:", e)
+            print("LLM error:", e)
             return None
 
     # ---------- Image ----------
@@ -121,9 +111,7 @@ class OpenAIService:
         if not self.images_enabled:
             return None, IMAGE_UNAVAILABLE_MSG
         try:
-            resp = self._client.images.generate(
-                prompt=prompt, size=size, timeout=timeout
-            )
+            resp = self._client.images.generate(prompt=prompt, size=size, timeout=timeout)
             data = resp.data[0]
 
             # Prefer a hosted URL if present
@@ -144,5 +132,5 @@ class OpenAIService:
 
             return None, "No image data returned."
         except Exception as e:
-            print("OpenAI image error:", e)
+            print("LLM image error:", e)
             return None, "Image generation failed."

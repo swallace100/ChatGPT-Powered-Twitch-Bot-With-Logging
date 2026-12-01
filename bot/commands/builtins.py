@@ -7,20 +7,20 @@ from typing import Optional, Deque, Iterable
 from .registry import CommandRegistry, CommandContext, CommandHandler
 
 # Expected service interface:
-#   - openai_service.chat(prompt: str) -> Optional[str]
-#   - openai_service.image(prompt: str, size: str) -> tuple[Optional[str], Optional[str]]
+#   - llm_service.chat(prompt: str) -> Optional[str]
+#   - llm_service.image(prompt: str, size: str) -> tuple[Optional[str], Optional[str]]
 
 
 class BuiltinCommands:
     """Holds ephemeral state (recent outputs) and implements built-in command handlers.
 
     Args:
-        openai_service: Object that provides `chat()` and `image()` methods.
+        llm_service: Object that provides `chat()` and `image()` methods.
         max_history: Max number of recent outputs to keep for de-duplication.
     """
 
-    def __init__(self, openai_service, max_history: int = 10):
-        self.ai = openai_service
+    def __init__(self, llm_service, max_history: int = 10):
+        self.ai = llm_service
         self.recent_jokes: Deque[str] = deque(maxlen=max_history)
         self.recent_stories: Deque[str] = deque(maxlen=max_history)
         self.recent_trivia: Deque[str] = deque(maxlen=max_history)
@@ -38,7 +38,7 @@ class BuiltinCommands:
     async def about(self, ctx: CommandContext, arg: str) -> Optional[str]:
         """Describe the bot and its purpose."""
         return (
-            "HeyGuys 👋 I’m an AI-powered chatbot built with ChatGPT-5. "
+            "HeyGuys 👋 I’m an AI-powered chatbot. "
             " I hang out in offline chat to keep things lively — "
             "ask me for $joke, $trivia, $story, $nickname, or $image. ✨"
         )
@@ -129,7 +129,7 @@ class BuiltinCommands:
         return None
 
     async def image(self, ctx: CommandContext, arg: str) -> Optional[str]:
-        """Create an image via the OpenAI image API and return a shareable message."""
+        """Create an image via the configured AI service and return a shareable message."""
         desc = arg.strip()
         if not desc:
             return "🖼️ Please provide a description! Example: `$image a cyberpunk ramen shop at night`"
@@ -143,17 +143,17 @@ class BuiltinCommands:
         return "⚠️ No image returned."
 
 
-def register_builtins(registry: CommandRegistry, openai_service) -> BuiltinCommands:
+def register_builtins(registry: CommandRegistry, llm_service) -> BuiltinCommands:
     """Register all built-in command handlers on a registry.
 
     Args:
         registry: CommandRegistry instance to populate.
-        openai_service: Service that implements `chat()` and `image()`.
+        llm_service: Service that implements `chat()` and `image()`.
 
     Returns:
         BuiltinCommands: The stateful command provider instance.
     """
-    cmds = BuiltinCommands(openai_service)
+    cmds = BuiltinCommands(llm_service)
 
     # map names to handlers
     mapping: dict[str, CommandHandler] = {

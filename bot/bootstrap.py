@@ -7,14 +7,14 @@ from typing import Tuple
 from dotenv import load_dotenv
 
 from bot.commands import CommandRegistry, register_builtins
-from bot.services.openai_service import OpenAIService
+from bot.services.llm_service import LLMService
 
 # Public exports for other modules
 __all__ = [
     "ENV_PATH",
-    "OPENAI_API_KEY",
-    "OPENAI_BASE_URL",
-    "OPENAI_MODEL",
+    "LLM_API_KEY",
+    "LLM_BASE_URL",
+    "LLM_MODEL",
     "CLIENT_ID",
     "ACCESS_TOKEN",
     "BOT_USER_ID",
@@ -22,7 +22,7 @@ __all__ = [
     "LOG_DIR",
     "PREFIXES",
     "registry",
-    "openai_service",
+    "llm_service",
 ]
 
 
@@ -48,14 +48,9 @@ def _require(keys: list[tuple[str, str]]) -> None:
         )
 
 
-def _parse_bool(val: str | None) -> bool | None:
-    """Parse a true/false env value; return None when unset or unrecognized."""
-    v = (val or "").strip().lower()
-    if v in {"1", "true", "yes", "on"}:
-        return True
-    if v in {"0", "false", "no", "off"}:
-        return False
-    return None
+def _parse_bool(val: str | None) -> bool:
+    """Parse a true/false env value; anything unset or unrecognized is False."""
+    return (val or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _load_env(env_path: str | os.PathLike = ENV_PATH) -> None:
@@ -73,11 +68,11 @@ def _load_env(env_path: str | os.PathLike = ENV_PATH) -> None:
 # Actually load configuration from env/files
 _load_env(ENV_PATH)
 
-OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
-# Optional: point at any OpenAI-compatible server, e.g. a local Ollama instance.
-OPENAI_BASE_URL: str = os.getenv("OPENAI_BASE_URL", "") or ""
-OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "") or ""
-IMAGES_ENABLED: bool | None = _parse_bool(os.getenv("IMAGES_ENABLED"))
+# AI provider: any server that speaks the /v1/chat/completions API.
+LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "") or ""
+LLM_MODEL: str = os.getenv("LLM_MODEL", "") or ""
+LLM_API_KEY: str = os.getenv("LLM_API_KEY", "") or ""  # blank for local servers
+IMAGES_ENABLED: bool = _parse_bool(os.getenv("IMAGES_ENABLED"))
 CLIENT_ID: str = os.getenv("TWITCH_CLIENT_ID", "") or ""
 ACCESS_TOKEN: str = os.getenv("TWITCH_ACCESS_TOKEN", "") or ""
 BOT_USER_ID: str = os.getenv("TWITCH_BOT_ID", "") or ""  # numeric string
@@ -91,18 +86,20 @@ _require(
         ("TWITCH_CLIENT_ID", CLIENT_ID),
         ("TWITCH_ACCESS_TOKEN", ACCESS_TOKEN),
         ("TWITCH_BOT_ID", BOT_USER_ID),
+        ("LLM_BASE_URL", LLM_BASE_URL),
+        ("LLM_MODEL", LLM_MODEL),
     ]
 )
 
 # -------- shared, process-wide services --------
 
-# Command registry + OpenAI service (initialized once per process)
+# Command registry + LLM service (initialized once per process)
 registry: CommandRegistry = CommandRegistry(prefixes=PREFIXES)
-openai_service: OpenAIService = OpenAIService(
-    api_key=OPENAI_API_KEY,
+llm_service: LLMService = LLMService(
+    base_url=LLM_BASE_URL,
+    model=LLM_MODEL,
+    api_key=LLM_API_KEY,
     log_dir=LOG_DIR,
-    base_url=OPENAI_BASE_URL or None,
-    model=OPENAI_MODEL or None,
     images_enabled=IMAGES_ENABLED,
 )
-register_builtins(registry, openai_service)
+register_builtins(registry, llm_service)

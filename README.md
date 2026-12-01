@@ -1,12 +1,15 @@
-# 🎥 ChatGPT-Powered Twitch Bot with Logging
+# 🎥 AI-Powered Twitch Bot with Logging
 
 ![Python](https://img.shields.io/badge/Python-3.13+-blue)
 ![Twitch API](https://img.shields.io/badge/Twitch-EventSub-purple)
 ![OpenAI](https://img.shields.io/badge/OpenAI-API-orange)
+![Ollama](https://img.shields.io/badge/Ollama-local-black)
+![LM Studio](https://img.shields.io/badge/LM%20Studio-local-blueviolet)
+![llama.cpp](https://img.shields.io/badge/llama.cpp-local-lightgrey)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
 ![Build](https://img.shields.io/badge/Status-Ready--to--Run-success)
 
-> An **AI-powered Twitch chatbot** built with Python 3.13+, EventSub WebSockets, and OpenAI.
+> An **AI-powered Twitch chatbot** built with Python 3.13+, EventSub WebSockets, and the LLM of your choice.
 
 This bot keeps **offline Twitch chats alive** by telling jokes, sharing trivia, generating nicknames, and creating AI-generated images while **logging every message** in neatly organized per-channel folders for later review or analytics.
 
@@ -15,8 +18,7 @@ This bot keeps **offline Twitch chats alive** by telling jokes, sharing trivia, 
 ## ✨ Features
 
 - **Modern EventSub listener** (no deprecated IRC)
-- **OpenAI integration** for text + image generation
-- **Local LLM option**: run text commands on Ollama, LM Studio or any OpenAI-compatible server, with no API costs
+- **Bring your own LLM**: run free on a local model (Ollama, LM Studio, llama.cpp) or use any hosted provider with a compatible API
 - **Built-in fun commands**:
   | Command | Description |
   |----------|-------------|
@@ -30,7 +32,7 @@ This bot keeps **offline Twitch chats alive** by telling jokes, sharing trivia, 
   | `$image <desc>` | AI-generated images |
 - **Structured chat logging** to `logs/<channel>/<date>/`
 - **Command cooldowns** to avoid spam
-- **Clean modular architecture** (OpenAI service, Twitch API helper, command registry)
+- **Clean modular architecture** (LLM service, Twitch API helper, command registry)
 
 ---
 
@@ -47,7 +49,7 @@ bot/
     registry.py        # CommandRegistry + CommandContext
     builtins.py        # about, inputs, joke, nickname, story, trivia, image
   services/
-    openai_service.py  # Text + image generation via OpenAI
+    llm_service.py     # Text + image generation via any compatible LLM server
     logger.py          # File logging (path management & writes)
   handlers.py          # Message dispatch bridge
   app.py               # Wire everything together and run
@@ -74,7 +76,7 @@ make install-dev
 
 - Acounts
   - Twitch Dev account: [Twitch Dev Console](https://dev.twitch.tv/console/apps)
-  - OpenAI API Key: [OpenAI API Dashboard](https://platform.openai.com/api-keys) (not needed if you run a local LLM; see below)
+  - An LLM: either a local server such as [Ollama](https://ollama.com) (free), or an API key from a hosted provider
 
 ## 🔑 Configuration
 
@@ -84,10 +86,12 @@ Copy and edit the example environment file:
 cp resources/appSettings.env_example resources/appSettings.env
 ```
 
-Populate it with your Twitch and OpenAI credentials:
+Populate it with your Twitch credentials and LLM settings:
 
 ```env
-OPENAI_API_KEY=sk-...
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_MODEL=llama3.2
+LLM_API_KEY=
 TWITCH_CLIENT_ID=your_client_id
 TWITCH_CLIENT_SECRET=your_secret
 TWITCH_ACCESS_TOKEN=
@@ -106,30 +110,55 @@ python get_tokens.py
 
 The script will guide you through Twitch’s Device Code flow, open your browser, and update `resources/appSettings.env` automatically.
 
-### 🖥️ Running with a free local LLM (optional)
+### 🖥️ Choosing an LLM
 
-Every command normally costs an OpenAI API call. To avoid that, run a model on your own machine with any OpenAI-compatible server and point the bot at it. Example with [Ollama](https://ollama.com):
+The bot works with any server that implements the common `/v1/chat/completions` API. Three settings control it:
+
+| Setting | Required | What it is |
+|---|---|---|
+| `LLM_BASE_URL` | Yes | The server's API address |
+| `LLM_MODEL` | Yes | The model name on that server |
+| `LLM_API_KEY` | Hosted only | Your provider's API key; leave blank for a local server |
+| `IMAGES_ENABLED` | No | `true` to turn on `$image` (default `false`) |
+
+The bot won't start until `LLM_BASE_URL` and `LLM_MODEL` are set.
+
+**Local with Ollama (free).** Install [Ollama](https://ollama.com), then pull a model:
 
 ```bash
 ollama pull llama3.2
 ```
 
-Then in `resources/appSettings.env`:
-
 ```env
-OPENAI_API_KEY=
-OPENAI_BASE_URL=http://localhost:11434/v1
-OPENAI_MODEL=llama3.2
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_MODEL=llama3.2
+LLM_API_KEY=
 ```
 
-For LM Studio, use `http://localhost:1234/v1` and the model name it shows. The same settings work for hosted OpenAI-compatible providers too; set `OPENAI_API_KEY` to that provider's key.
+**Local with LM Studio (free).** Load a model in [LM Studio](https://lmstudio.ai), start its local server, and use the model name it shows:
+
+```env
+LLM_BASE_URL=http://localhost:1234/v1
+LLM_MODEL=<model name from LM Studio>
+LLM_API_KEY=
+```
+
+**Hosted, e.g. OpenAI (paid per command).** OpenAI also supports image generation, so `$image` can be turned on:
+
+```env
+LLM_BASE_URL=https://api.openai.com/v1
+LLM_MODEL=gpt-4o-mini
+LLM_API_KEY=sk-...
+IMAGES_ENABLED=true
+```
+
+Other hosted providers work the same way: use their API base URL, a model they offer, and your key.
 
 Notes:
 
-- No API key is needed for a local server.
-- `$image` is turned off when `OPENAI_BASE_URL` is set, because most local servers can't generate images. Set `IMAGES_ENABLED=true` if yours can.
+- Leave `IMAGES_ENABLED` off unless your server supports image generation; `$image` then replies that images aren't available.
 - Replies are only as good as the model you pick, and a large model on a slow machine may hit the 30-second request timeout. Small instruction-tuned models (3B–8B) are a good starting point.
-- Leave `OPENAI_BASE_URL` and `OPENAI_MODEL` blank to keep using OpenAI with `gpt-4o-mini`.
+- **Upgrading from an older version?** Rename `OPENAI_API_KEY` to `LLM_API_KEY` and add `LLM_BASE_URL=https://api.openai.com/v1` and `LLM_MODEL=gpt-4o-mini` to keep the same behavior as before. Add `IMAGES_ENABLED=true` to keep `$image`.
 
 ## 🚀 Usage
 
@@ -187,7 +216,7 @@ pytest --cov=bot
 
 - Python 3.13+
 - Twitch EventSub API → [docs](https://dev.twitch.tv/docs/eventsub)
-- OpenAI API (or any OpenAI-compatible server, such as Ollama) for chat + image generation
+- Any `/v1/chat/completions`-compatible LLM server (local or hosted), via the `openai` Python client library
 - dotenv for environment management
 - Ruff + Black + pre-commit for linting/formatting
 - pytest for testing
