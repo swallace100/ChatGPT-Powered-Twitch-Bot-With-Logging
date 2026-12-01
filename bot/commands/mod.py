@@ -7,6 +7,9 @@ they were typed in and are saved, so they still apply after a restart.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Protocol
+
 from bot.channel_state import (
     ACCESS_MODES,
     MAX_COOLDOWN_SECONDS,
@@ -23,8 +26,14 @@ MOD_COMMANDS: tuple[str, ...] = (
     "images",
     "recapmode",
     "modmode",
+    "reload",
     "modhelp",
 )
+
+
+class _Summary(Protocol):
+    def chat_message(self) -> str: ...
+
 
 _WHO = {"off": "turned off", "on": "on for everyone", "mods": "on for mods and VIPs"}
 
@@ -44,9 +53,15 @@ class ModCommands:
         prefix: Command prefix shown in replies (e.g. "$" or "!").
     """
 
-    def __init__(self, state: ChannelState, prefix: str = "$") -> None:
+    def __init__(
+        self,
+        state: ChannelState,
+        prefix: str = "$",
+        reload: Callable[[], _Summary] | None = None,
+    ) -> None:
         self.state = state
         self.prefix = prefix
+        self._reload = reload
 
     async def bot(self, ctx: CommandContext, arg: str) -> str | None:
         """Pause or resume the bot's regular commands: bot on|off."""
@@ -127,19 +142,34 @@ class ModCommands:
             f"Use {self.prefix}modmode off|flag|on."
         )
 
+    async def reload(self, ctx: CommandContext, arg: str) -> str | None:
+        """Reload the customization files from resources/ without restarting."""
+        if self._reload is None:
+            return "🔄 Reloading isn't available."
+        return self._reload().chat_message()
+
     async def modhelp(self, ctx: CommandContext, arg: str) -> str | None:
         """List the mod commands."""
         p = self.prefix
         return (
             f"🛡️ Mod commands: {p}bot on|off, {p}cooldown [user|recap] <s>, "
             f"{p}images off|on|mods, {p}recapmode off|on|mods, "
-            f"{p}modmode off|flag|on"
+            f"{p}modmode off|flag|on, {p}reload"
         )
 
 
-def register_mod_commands(registry: CommandRegistry, state: ChannelState) -> ModCommands:
-    """Register the mod-only commands on a registry."""
-    cmds = ModCommands(state, prefix=registry.prefixes[0])
+def register_mod_commands(
+    registry: CommandRegistry,
+    state: ChannelState,
+    reload: Callable[[], _Summary] | None = None,
+) -> ModCommands:
+    """Register the mod-only commands on a registry.
+
+    Args:
+        reload: Reloads the customization files and returns a summary with a
+            `chat_message()`; used by the reload command.
+    """
+    cmds = ModCommands(state, prefix=registry.prefixes[0], reload=reload)
     for name in MOD_COMMANDS:
         registry.register(name, getattr(cmds, name), mod_only=True)
     return cmds

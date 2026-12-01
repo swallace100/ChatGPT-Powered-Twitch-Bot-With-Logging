@@ -5,6 +5,10 @@ lets you change them: the same settings mod commands change in chat. Both go
 through `ChannelState.update()`, so the page and chat always agree, and changes
 are saved.
 
+The page also edits the customization files (personality, text commands, timed
+messages and moderation rules) through `Customizations`, which checks, saves and
+applies them without a restart.
+
 Security: the server only listens on this computer (127.0.0.1). Each start makes
 a new secret key, and the bot prints a link containing it. Opening that link
 stores the key in a cookie; every other request without it gets a 401.
@@ -26,6 +30,8 @@ from bot.channel_state import (
     MODERATION_MODES,
     ChannelState,
 )
+from bot.customization import CustomizationError
+from bot.customizer import Customizations
 
 STATIC_DIR = Path(__file__).with_name("static")
 COOKIE_NAME = "bot_dashboard"
@@ -65,6 +71,7 @@ class Dashboard:
         port: Port to listen on.
         host: Address to listen on. Keep it 127.0.0.1 unless you know why not.
         token: Secret key for the page; a new random one if not given.
+        customizations: The customization files; None hides that part of the page.
     """
 
     def __init__(
@@ -74,8 +81,10 @@ class Dashboard:
         port: int,
         host: str = "127.0.0.1",
         token: str | None = None,
+        customizations: Customizations | None = None,
     ) -> None:
         self.state = state
+        self.customizations = customizations
         self._channels = channels
         self.port = port
         self.host = host
@@ -91,13 +100,16 @@ class Dashboard:
 
     def make_app(self) -> web.Application:
         """Build the aiohttp application (used directly by tests)."""
-        app = web.Application(middlewares=[self._guard], client_max_size=16 * 1024)
+        app = web.Application(middlewares=[self._guard], client_max_size=256 * 1024)
         app.router.add_get("/", self._static)
         app.router.add_get("/app.js", self._static)
         app.router.add_get("/style.css", self._static)
         app.router.add_get("/api/settings", self._get_settings)
         app.router.add_patch("/api/channels/{channel}", self._patch_channel)
         app.router.add_post("/api/channels/{channel}/reset", self._reset_channel)
+        app.router.add_get("/api/customization", self._get_customization)
+        app.router.add_put("/api/customization/{kind}", self._save_customization)
+        app.router.add_post("/api/customization/reload", self._reload_customization)
         return app
 
     async def start(self) -> None:
@@ -228,3 +240,59 @@ class Dashboard:
         self.state.reset(channel)
         print(f"[dashboard] {channel}: reset to the defaults")
         return web.json_response(self._channel_json(channel))
+
+    # ---- customization files ----
+
+    @staticmethod
+    def _customization_json(c: Customizations) -> dict[str, Any]:
+        return {**c.snapshot(), "prefix": c.registry.prefixes[0]}
+
+    async def _get_customization(self, request: web.Request) -> web.Response:
+        if self.customizations is None:
+            return web.json_response({"available": False})
+        return web.json_response(
+            {"available": True, **self._customization_json(self.customizations)}
+        )
+
+    async def _save_customization(self, request: web.Request) -> web.Response:
+        c = self.customizations
+        if c is None:
+            return web.json_response({"error": "Not available."}, status=404)
+        savers = {
+            "personality": lambda body: c.save_personality(
+                body.get("text") if isinstance(body, dict) else None
+            ),
+            "commands": c.save_commands,
+            "timed_messages": c.save_timed_messages,
+            "moderation": c.save_moderation,
+        }
+        kind = request.match_info["kind"]
+        if kind not in savers:
+            return web.json_response({"error": "Unknown file."}, status=404)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "That isn't valid JSON."}, status=400)
+        try:
+            savers[kind](body)
+        except CustomizationError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        except OSError as e:
+            return web.json_response(
+                {"error": f"Couldn't save the file: {e}"}, status=500
+            )
+        print(f"[dashboard] saved {kind}")
+        return web.json_response(self._customization_json(c))
+
+    async def _reload_customization(self, request: web.Request) -> web.Response:
+        c = self.customizations
+        if c is None:
+            return web.json_response({"error": "Not available."}, status=404)
+        result = c.reload()
+        return web.json_response(
+            {
+                "message": result.chat_message(),
+                "errors": result.errors,
+                "customization": self._customization_json(c),
+            }
+        )

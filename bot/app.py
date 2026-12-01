@@ -20,6 +20,7 @@ from bot.bootstrap import (
     REFRESH_TOKEN,
     RUN_WHEN_LIVE,
     channel_state,
+    customizations,
     moderator,
     recap_command,
     require_settings,
@@ -93,9 +94,9 @@ def build_bot() -> EventSubChatBot:
     bot._command_bridge = _make_command_bridge(bot)
     # Count viewer messages so timed messages only post while chat is active.
     bot.chat_listeners.append(timed_messenger.record_chat)
-    # $recap labels the bot's own messages and leaves out its timed messages.
+    # $recap labels the bot's own messages. (Customizations keeps its list of
+    # timed messages to leave out up to date.)
     recap_command.bot_login_fn = lambda: bot.bot_login
-    recap_command.skip_bot_texts = timed_messenger.config.messages
     # Rule-based moderation (does nothing while MODERATION_MODE is off)
     bot.moderator = moderator
     return bot
@@ -121,7 +122,12 @@ async def _start_dashboard(bot: EventSubChatBot) -> Dashboard | None:
     """Start the settings page if DASHBOARD_PORT is set; never stops the bot."""
     if not DASHBOARD_PORT:
         return None
-    dashboard = Dashboard(channel_state, lambda: bot.channel_logins, DASHBOARD_PORT)
+    dashboard = Dashboard(
+        channel_state,
+        lambda: bot.channel_logins,
+        DASHBOARD_PORT,
+        customizations=customizations,
+    )
     try:
         await dashboard.start()
     except OSError as e:

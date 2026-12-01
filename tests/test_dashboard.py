@@ -18,8 +18,10 @@ def state(tmp_path):
 
 
 @pytest.fixture
-async def client(state):
-    dashboard = Dashboard(state, lambda: ["chan", "Other"], port=0, token=TOKEN)
+async def client(state, custom):
+    dashboard = Dashboard(
+        state, lambda: ["chan", "Other"], port=0, token=TOKEN, customizations=custom
+    )
     # unsafe=True lets the test cookie jar keep cookies set by 127.0.0.1
     async with TestClient(
         TestServer(dashboard.make_app()), cookie_jar=CookieJar(unsafe=True)
@@ -119,6 +121,82 @@ async def test_reset(client, state):
     assert r.status == 200
     assert (await r.json())["changed"] == []
     assert state.settings("chan").images_mode == "off"
+
+
+# ---------------- customization files ----------------
+
+
+async def test_customization_needs_the_key(client):
+    assert (await client.get("/api/customization")).status == 401
+    r = await client.put("/api/customization/commands", json={"x": "y"})
+    assert r.status == 401
+
+
+async def test_customization_lists_what_is_in_use(client, custom):
+    custom.save_commands({"discord": "Join us"})
+    await sign_in(client)
+    data = await (await client.get("/api/customization")).json()
+
+    assert data["available"] is True
+    assert data["prefix"] == "$"
+    assert data["commands"] == {"discord": "Join us"}
+    assert data["personality"]["source"] == "env"
+    assert data["moderation"]["action"] == "delete"
+
+
+async def test_customization_hidden_without_customizations(state):
+    dashboard = Dashboard(state, lambda: ["chan"], port=0, token=TOKEN)
+    async with TestClient(
+        TestServer(dashboard.make_app()), cookie_jar=CookieJar(unsafe=True)
+    ) as c:
+        await sign_in(c)
+        assert await (await c.get("/api/customization")).json() == {"available": False}
+
+
+async def test_save_text_commands(client, custom, custom_paths):
+    await sign_in(client)
+    r = await client.put("/api/customization/commands", json={"hug": "{user} hugs"})
+    assert r.status == 200
+    assert (await r.json())["commands"] == {"hug": "{user} hugs"}
+    assert json.loads(custom_paths.commands.read_text()) == {"hug": "{user} hugs"}
+
+
+async def test_save_refuses_mistakes_with_a_reason(client, custom_paths):
+    await sign_in(client)
+    r = await client.put("/api/customization/commands", json={"joke": "mine"})
+    assert r.status == 400
+    assert "built-in" in (await r.json())["error"]
+    assert not custom_paths.commands.exists()
+
+    r = await client.put("/api/customization/timed_messages", json={"messages": [""]})
+    assert r.status == 400
+
+
+async def test_save_personality(client, custom):
+    await sign_in(client)
+    r = await client.put("/api/customization/personality", json={"text": "Be kind."})
+    assert r.status == 200
+    assert (await r.json())["personality"]["source"] == "file"
+    assert custom.llm.personality == "Be kind."
+
+
+async def test_unknown_customization_file(client):
+    await sign_in(client)
+    r = await client.put("/api/customization/secrets", json={})
+    assert r.status == 404
+
+
+async def test_reload_from_the_page(client, custom, custom_paths):
+    await sign_in(client)
+    custom_paths.commands.write_text('{"so": "hand-edited"}')
+    custom_paths.moderation.write_text("{oops")
+    r = await client.post("/api/customization/reload", json={})
+    body = await r.json()
+
+    assert r.status == 200
+    assert body["customization"]["commands"] == {"so": "hand-edited"}
+    assert list(body["errors"]) == ["moderation.json"]
+    assert "kept as before" in body["message"]
 
 
 async def test_start_and_stop_on_a_real_port(state):

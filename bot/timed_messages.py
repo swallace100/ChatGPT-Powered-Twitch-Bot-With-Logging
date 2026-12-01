@@ -91,8 +91,8 @@ class TimedMessenger:
             channels: Returns {channel login: broadcaster id}.
             send: Blocking function (broadcaster_id, message) that posts to chat.
         """
-        if not self.enabled:
-            return
+        # Keeps running with no messages, so messages added later (by $reload
+        # or the settings page) start posting without a restart.
         while True:
             await asyncio.sleep(CHECK_EVERY_SECONDS)
             for login, broadcaster_id in list(channels().items()):

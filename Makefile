@@ -14,7 +14,7 @@ endif
 
 ENV_FILE ?= resources/appSettings.env
 
-.PHONY: help venv install install-dev run tokens freeze clean show-env ensure-env lint format precommit
+.PHONY: help venv install install-dev run tokens freeze clean show-env ensure-env lint format precommit test
 
 help:
 	@echo "Targets:"
@@ -28,6 +28,7 @@ help:
 	@echo "  make show-env     - Print resolved env file path"
 	@echo "  make lint/format  - Ruff and Black"
 	@echo "  make precommit    - Run all pre-commit hooks on repo"
+	@echo "  make test         - Install dev deps and run the tests"
 	@echo ""
 	@echo "Tip: Copy resources/appSettings.env_example to $(ENV_FILE) and edit."
 
@@ -116,4 +117,4 @@ precommit:
 	$(PY) -m pre_commit run --all-files
 
 test: install-dev
-	.venv\Scripts\python.exe -m pytest -q tests
+	$(PY) -m pytest -q tests
