@@ -8,8 +8,11 @@ import signal
 from typing import Awaitable, Callable, Dict
 
 from bot.bootstrap import (
+    ENV_PATH,
     CLIENT_ID,
+    CLIENT_SECRET,
     ACCESS_TOKEN,
+    REFRESH_TOKEN,
     BOT_USER_ID,
     INITIAL_CHANNELS,
     LOG_DIR,
@@ -74,6 +77,9 @@ def build_bot() -> EventSubChatBot:
         active=True,
         prefixes=PREFIXES or ("$",),
         suppress_when_live=not RUN_WHEN_LIVE,
+        refresh_token=REFRESH_TOKEN,
+        client_secret=CLIENT_SECRET,
+        env_path=ENV_PATH,
     )
 
     # Attach the command bridge the WS handler will call.

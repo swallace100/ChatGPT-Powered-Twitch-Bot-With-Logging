@@ -1,17 +1,27 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime
 import json
 import pathlib
 import time
-from typing import Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
-import requests
 import websockets
+
+from bot.twitch_auth import TwitchAuth
 
 HELIX = "https://api.twitch.tv/helix"
 WS_URL = "wss://eventsub.wss.twitch.tv/ws"
+
+# Reconnect backoff after a failed connection: 1s, 2s, 4s, … up to 60s.
+RECONNECT_MIN_SECONDS = 1.0
+RECONNECT_MAX_SECONDS = 60.0
+# Extra wait beyond Twitch's keepalive timeout before treating the link as dead.
+KEEPALIVE_GRACE_SECONDS = 10.0
+WELCOME_TIMEOUT_SECONDS = 15.0
+TOKEN_VALIDATE_INTERVAL_SECONDS = 60 * 60
 
 
 class EventSubChatBot:
@@ -34,9 +44,12 @@ class EventSubChatBot:
         active: bool = True,
         prefixes=("$",),
         suppress_when_live: bool = True,
+        refresh_token: str = "",
+        client_secret: str = "",
+        env_path: str | None = None,
+        connect: Callable[..., Any] = websockets.connect,
     ):
         self.client_id = client_id
-        self.access_token = access_token.removeprefix("oauth:")
         self.bot_user_id = str(bot_user_id)
         self.channel_logins = channel_logins
         self.log_dir = pathlib.Path(log_directory)
@@ -46,34 +59,48 @@ class EventSubChatBot:
         self._active = active
         self._suppress_when_live = suppress_when_live
 
+        # Token handling: refreshes on 401 and saves new tokens to the env file
+        self.auth = TwitchAuth(
+            client_id=client_id,
+            access_token=access_token,
+            refresh_token=refresh_token,
+            client_secret=client_secret,
+            env_path=env_path,
+        )
+
         # runtime state
         self._live_cache: Dict[str, tuple[bool, float]] = {}
-        self._headers = {
-            "Client-Id": self.client_id,
-            "Authorization": f"Bearer {self.access_token}",
-            "Content-Type": "application/json",
-        }
 
         # Command tasks run in the background so the WS loop keeps reading chat.
         self._tasks: set[asyncio.Task] = set()
         self._busy_channels: set[str] = set()
 
-        self._ws: Optional[websockets.WebSocketClientProtocol] = None
+        self._connect = connect
+        self._ws: Any = None
         self._session_id: Optional[str] = None
+        self._session_ready = False
+        self._stopping = False
         self._sub_ids: Dict[str, str] = {}  # login -> subscription id
         self._login_to_id: Dict[str, str] = {}  # login -> broadcaster user id
 
     # ---------------- lifecycle ----------------
 
     async def start(self) -> None:
-        """Resolve channels, connect WebSocket, subscribe, and process events."""
-        self._resolve_logins_to_ids()
+        """Check the token, resolve channels, then stay connected until stopped."""
+        await asyncio.to_thread(self.auth.ensure_fresh)
+        await asyncio.to_thread(self._resolve_logins_to_ids)
         if not self._login_to_id:
             raise RuntimeError("No valid channels to subscribe to.")
-        await self._run_ws_loop()
+
+        validator = asyncio.create_task(self._validate_token_periodically())
+        try:
+            await self._run_forever()
+        finally:
+            validator.cancel()
 
     async def stop(self) -> None:
-        """Close the websocket if open."""
+        """Stop reconnecting and close the websocket if open."""
+        self._stopping = True
         if self._ws:
             await self._ws.close()
             self._ws = None
@@ -89,34 +116,71 @@ class EventSubChatBot:
         self._active = status
         print(f"Active set to {self._active}")
 
-    # ---------------- websocket loop ----------------
+    # ---------------- connection management ----------------
 
-    async def _run_ws_loop(self) -> None:
-        async with websockets.connect(WS_URL, ping_interval=None) as ws:
-            self._ws = ws
+    async def _run_forever(self) -> None:
+        """Run websocket sessions, reconnecting with backoff when one fails."""
+        backoff = RECONNECT_MIN_SECONDS
+        while not self._stopping:
+            self._session_ready = False
+            try:
+                await self._run_session()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                if self._stopping:
+                    break
+                if self._session_ready:
+                    backoff = RECONNECT_MIN_SECONDS  # it was working; retry fast
+                print(f"[ws] Connection lost ({e!r}). Reconnecting in {backoff:g}s…")
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, RECONNECT_MAX_SECONDS)
 
-            # Expect WELCOME
-            frame = json.loads(await ws.recv())
+    async def _open(self, url: str) -> tuple[Any, float]:
+        """Connect to `url` and wait for Twitch's welcome message."""
+        ws = await self._connect(url, ping_interval=None)
+        try:
+            raw = await asyncio.wait_for(ws.recv(), timeout=WELCOME_TIMEOUT_SECONDS)
+            frame = json.loads(raw)
             if frame.get("metadata", {}).get("message_type") != "session_welcome":
                 raise RuntimeError(f"Unexpected first message: {frame}")
-            self._session_id = frame["payload"]["session"]["id"]
-            keepalive = frame["payload"]["session"]["keepalive_timeout_seconds"]
-            print(f"WS connected. session={self._session_id} keepalive={keepalive}s")
+        except BaseException:
+            await ws.close()
+            raise
+        session = frame["payload"]["session"]
+        self._session_id = session["id"]
+        keepalive = float(session.get("keepalive_timeout_seconds") or 10)
+        print(f"WS connected. session={self._session_id} keepalive={keepalive:g}s")
+        return ws, keepalive
 
-            # Subscribe per channel (best effort)
-            for login in list(self._login_to_id.keys()):
+    async def _run_session(self) -> None:
+        """Run one websocket session until it fails or the bot stops."""
+        ws, keepalive = await self._open(WS_URL)
+        self._ws = ws
+        try:
+            await self._subscribe_all()
+            self._session_ready = True
+
+            while not self._stopping:
+                timeout = keepalive + KEEPALIVE_GRACE_SECONDS
                 try:
-                    self._subscribe_chat_for(login)
-                except Exception as e:
-                    print(f"SUBSCRIBE ERROR for {login}: {e}")
-
-            # Main loop
-            while True:
-                raw = await ws.recv()
+                    raw = await asyncio.wait_for(ws.recv(), timeout=timeout)
+                except asyncio.TimeoutError:
+                    raise ConnectionError(f"no message from Twitch in {timeout:g}s")
                 f = json.loads(raw)
                 mtype = f.get("metadata", {}).get("message_type")
 
                 if mtype == "session_keepalive":
+                    continue
+                if mtype == "session_reconnect":
+                    # Twitch is moving us to another server. Subscriptions carry
+                    # over; connect to the new URL before closing the old one.
+                    url = f["payload"]["session"]["reconnect_url"]
+                    print("[ws] Twitch requested a reconnect; switching servers…")
+                    new_ws, keepalive = await self._open(url)
+                    old, ws = ws, new_ws
+                    self._ws = ws
+                    await old.close()
                     continue
                 if mtype == "revocation":
                     print(
@@ -130,6 +194,30 @@ class EventSubChatBot:
                 sub_type = f["payload"]["subscription"]["type"]
                 if sub_type == "channel.chat.message":
                     await self._on_chat_message(f["payload"]["event"])
+        finally:
+            with contextlib.suppress(Exception):
+                await ws.close()
+
+    async def _subscribe_all(self) -> None:
+        """Subscribe to chat for every channel; fail if none succeed."""
+        ok = 0
+        for login in list(self._login_to_id.keys()):
+            try:
+                await asyncio.to_thread(self._subscribe_chat_for, login)
+                ok += 1
+            except Exception as e:
+                print(f"SUBSCRIBE ERROR for {login}: {e}")
+        if not ok:
+            raise RuntimeError("could not subscribe to any channel")
+
+    async def _validate_token_periodically(self) -> None:
+        """Validate the token hourly (Twitch asks apps to) and refresh if needed."""
+        while True:
+            await asyncio.sleep(TOKEN_VALIDATE_INTERVAL_SECONDS)
+            try:
+                await asyncio.to_thread(self.auth.ensure_fresh)
+            except Exception as e:
+                print(f"[auth] Token check failed: {e!r}")
 
     # ---------------- events ----------------
 
@@ -183,9 +271,7 @@ class EventSubChatBot:
             return
 
         params = [("login", login) for login in self.channel_logins]
-        r = requests.get(
-            f"{HELIX}/users", headers=self._headers, params=params, timeout=15
-        )
+        r = self.auth.request("GET", f"{HELIX}/users", params=params, timeout=15)
         r.raise_for_status()
         data = r.json().get("data", [])
         self._login_to_id = {u["login"].lower(): u["id"] for u in data}
@@ -212,9 +298,9 @@ class EventSubChatBot:
             },
             "transport": {"method": "websocket", "session_id": self._session_id},
         }
-        r = requests.post(
+        r = self.auth.request(
+            "POST",
             f"{HELIX}/eventsub/subscriptions",
-            headers=self._headers,
             data=json.dumps(payload),
             timeout=15,
         )
@@ -245,9 +331,9 @@ class EventSubChatBot:
             return cached[0]
 
         r = await asyncio.to_thread(
-            requests.get,
+            self.auth.request,
+            "GET",
             f"{HELIX}/streams",
-            headers=self._headers,
             params={"user_id": broadcaster_id},
             timeout=10,
         )
@@ -269,9 +355,7 @@ class EventSubChatBot:
             "sender_id": str(sender_id),
             "message": message,
         }
-        r = requests.post(
-            f"{HELIX}/chat/messages", headers=self._headers, json=data, timeout=15
-        )
+        r = self.auth.request("POST", f"{HELIX}/chat/messages", json=data, timeout=15)
         if r.status_code >= 400:
             print("SEND ERROR", r.status_code, r.text)
         r.raise_for_status()
