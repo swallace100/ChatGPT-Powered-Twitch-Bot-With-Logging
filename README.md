@@ -54,6 +54,7 @@ bot/
     llm_service.py     # Text + image generation via any compatible LLM server
     logger.py          # File logging (path management & writes)
   handlers.py          # Message dispatch bridge
+  twitch_auth.py       # Token validation, refresh and authenticated Helix requests
   channel_state.py     # Per-channel settings and cooldowns
   app.py               # Wire everything together and run
 resources/
@@ -125,6 +126,16 @@ python get_tokens.py
 ```
 
 The script will guide you through Twitch’s Device Code flow, open your browser, and update `resources/appSettings.env` automatically.
+
+Keep the `TWITCH_REFRESH_TOKEN` it saves. Twitch access tokens expire after a few hours; the bot uses the refresh token to get a new one automatically and writes the new tokens back to `resources/appSettings.env`. If refreshing ever fails (for example, after you change your Twitch password), run `python get_tokens.py` again.
+
+### 🔌 Staying connected
+
+The bot is built to run unattended through a whole stream:
+
+- If the connection to Twitch drops or goes quiet, it reconnects on its own, waiting 1s, 2s, 4s… (up to 60s) between attempts, and re-subscribes to chat.
+- When Twitch asks it to move to another server, it switches without missing chat.
+- It checks its Twitch token every hour and refreshes it before it expires, or immediately if Twitch rejects it.
 
 ### 🖥️ Choosing an LLM
 

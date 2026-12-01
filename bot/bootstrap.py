@@ -19,6 +19,8 @@ __all__ = [
     "RUN_WHEN_LIVE",
     "CLIENT_ID",
     "ACCESS_TOKEN",
+    "REFRESH_TOKEN",
+    "CLIENT_SECRET",
     "BOT_USER_ID",
     "INITIAL_CHANNELS",
     "LOG_DIR",
@@ -102,6 +104,9 @@ COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("COOLDOWN_SECONDS"), 10)
 USER_COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("USER_COOLDOWN_SECONDS"), 30)
 CLIENT_ID: str = os.getenv("TWITCH_CLIENT_ID", "") or ""
 ACCESS_TOKEN: str = os.getenv("TWITCH_ACCESS_TOKEN", "") or ""
+# Used to get a new access token when the current one expires
+REFRESH_TOKEN: str = os.getenv("TWITCH_REFRESH_TOKEN", "") or ""
+CLIENT_SECRET: str = os.getenv("TWITCH_CLIENT_SECRET", "") or ""  # confidential apps only
 BOT_USER_ID: str = os.getenv("TWITCH_BOT_ID", "") or ""  # numeric string
 INITIAL_CHANNELS: Tuple[str, ...] = tuple(_split_list(os.getenv("INITIAL_CHANNELS")))
 LOG_DIR: str = os.getenv("LOG_DIRECTORY", "logs")

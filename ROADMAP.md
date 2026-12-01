@@ -17,12 +17,11 @@ Planned work, roughly in order. Each phase is its own branch and pull request.
 - [x] Per-viewer cooldown (`USER_COOLDOWN_SECONDS`)
 - [x] Mod-only controls: `$bot on|off`, `$cooldown`, `$images`, `$modhelp`
 
-## Phase 3 – Reliability
+## ✅ Phase 3 – Reliability
 
-Recommended before long live streams: the bot runs during streams by default, so a dropped connection or expired token makes it go silent and stop logging.
-
-- [ ] Reconnect the EventSub websocket automatically, with backoff, including Twitch's `session_reconnect` messages
-- [ ] Refresh the Twitch access token with `TWITCH_REFRESH_TOKEN` and retry on 401 errors
+- [x] Reconnect the EventSub websocket automatically, with backoff, including Twitch's `session_reconnect` messages and silent connections
+- [x] Refresh the Twitch access token with `TWITCH_REFRESH_TOKEN`, retry on 401 errors, and save new tokens to the env file
+- [x] Validate the token hourly and refresh it before it expires
 
 ## Phase 4 – Streamer customization
 
