@@ -1,0 +1,73 @@
+"""Per-channel runtime settings and cooldown tracking.
+
+Defaults come from the env file. Mods can change a channel's settings at
+runtime with mod commands ($bot, $cooldown, $images); those changes last until
+the bot restarts and only affect that channel.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, replace
+from typing import Callable
+
+IMAGES_MODES: tuple[str, ...] = ("off", "on", "mods")
+
+# Upper bound for cooldowns set by mods, in seconds.
+MAX_COOLDOWN_SECONDS = 3600
+
+
+@dataclass
+class ChannelSettings:
+    """Settings for one channel.
+
+    Attributes:
+        enabled: Whether the bot answers regular commands. Mod commands always work.
+        images_mode: "off", "on" (everyone) or "mods" (mods, VIPs and broadcaster).
+        cooldown_seconds: Wait after any bot reply before the next command in the channel.
+        user_cooldown_seconds: Wait before the same viewer can use a command again.
+    """
+
+    enabled: bool = True
+    images_mode: str = "off"
+    cooldown_seconds: float = 10
+    user_cooldown_seconds: float = 30
+
+
+class ChannelState:
+    """Holds each channel's settings and the times commands were last used."""
+
+    def __init__(
+        self,
+        defaults: ChannelSettings | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._defaults = defaults or ChannelSettings()
+        self._clock = clock
+        self._settings: dict[str, ChannelSettings] = {}
+        self._channel_last: dict[str, float] = {}
+        self._user_last: dict[tuple[str, str], float] = {}
+
+    def settings(self, channel: str) -> ChannelSettings:
+        """Return the (mutable) settings for `channel`, created from the defaults."""
+        if channel not in self._settings:
+            self._settings[channel] = replace(self._defaults)
+        return self._settings[channel]
+
+    def is_ready(self, channel: str, user: str) -> bool:
+        """Return True if neither the channel nor the user is on cooldown."""
+        s = self.settings(channel)
+        now = self._clock()
+        last_channel = self._channel_last.get(channel)
+        if last_channel is not None and now - last_channel < s.cooldown_seconds:
+            return False
+        last_user = self._user_last.get((channel, user))
+        if last_user is not None and now - last_user < s.user_cooldown_seconds:
+            return False
+        return True
+
+    def mark_used(self, channel: str, user: str) -> None:
+        """Start the channel and user cooldowns after the bot replies."""
+        now = self._clock()
+        self._channel_last[channel] = now
+        self._user_last[(channel, user)] = now

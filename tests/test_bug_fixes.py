@@ -36,7 +36,7 @@ def _log_text(tmp_path):
 @pytest.mark.asyncio
 async def test_messages_are_logged_while_on_cooldown(tmp_path):
     bot = _bot(tmp_path)
-    bot.set_active(False)  # what activation_timer does after a reply
+    bot.set_active(False)  # commands off; chat should still be logged
 
     await bot._on_chat_message(_event("hello during cooldown"))
 

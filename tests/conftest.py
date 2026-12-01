@@ -28,3 +28,12 @@ def env_setup(monkeypatch, tmp_path):
     monkeypatch.setenv("TWITCH_BOT_ID", "123")
     monkeypatch.setenv("LOG_DIRECTORY", str(tmp_path / "logs"))
     yield
+
+
+@pytest.fixture(autouse=True)
+def fresh_channel_state(monkeypatch):
+    """Give each test its own cooldown/settings state so tests don't affect each other."""
+    from bot import handlers
+    from bot.channel_state import ChannelState
+
+    monkeypatch.setattr(handlers, "channel_state", ChannelState())

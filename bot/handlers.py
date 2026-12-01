@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from typing import Awaitable, Callable, Optional
+from typing import Awaitable, Callable, Iterable, Optional
 
+from bot.channel_state import ChannelState
 from bot.commands import CommandContext
-from bot.bootstrap import registry, BOT_USER_ID
+from bot.bootstrap import registry, channel_state, BOT_USER_ID
 
 import asyncio
 
@@ -30,7 +31,8 @@ async def handle_chat_message(
     api_send: Callable[[str, str, str], None],
     suppress_when_live: bool,
     is_live_fn: Callable[[str], Awaitable[bool]],
-    activation_timer: Optional[Callable[[int], Awaitable[None]]] = None,
+    badges: Iterable[str] = (),
+    state: ChannelState | None = None,
 ) -> None:
     """Parse a chat line and dispatch a command, sending a reply if produced.
 
@@ -42,6 +44,8 @@ async def handle_chat_message(
         api_send: Callable used to send chat messages (bot.send_message).
         suppress_when_live: If True, do not run commands while the channel is live.
         is_live_fn: Async function to check live state for the broadcaster.
+        badges: The chatter's Twitch badge set IDs (e.g. "moderator", "vip").
+        state: Per-channel settings and cooldowns (defaults to the shared one).
 
     Notes:
         - This function is intentionally small: parsing/dispatch lives in `registry`.
@@ -50,17 +54,28 @@ async def handle_chat_message(
     """
     if not text:
         return
-
-    # Optional guard: don't respond during live streams
-    if suppress_when_live and await is_live_fn(broadcaster_id):
-        print(f"#{channel_login} is live — command suppressed.")
-        return
+    state = state or channel_state
 
     ctx = CommandContext(
         broadcaster_id=broadcaster_id,
         channel_login=channel_login,
         user_login=user_login,
+        badges=frozenset(badges),
     )
+
+    cmd, _ = registry.parse(text)
+    is_mod_command = registry.is_mod_only(cmd)
+
+    # Mod commands skip the pause, cooldown and live checks so mods can
+    # always control the bot.
+    if not is_mod_command:
+        if not state.settings(channel_login).enabled:
+            return
+        if not state.is_ready(channel_login, user_login):
+            return
+        if suppress_when_live and await is_live_fn(broadcaster_id):
+            print(f"#{channel_login} is live — command suppressed.")
+            return
 
     try:
         reply: Optional[str] = await registry.dispatch(ctx, text)
@@ -74,8 +89,7 @@ async def handle_chat_message(
             await asyncio.to_thread(
                 api_send, broadcaster_id, BOT_USER_ID, fit_chat_message(reply)
             )
-            if activation_timer:
-                # prevent spam
-                asyncio.create_task(activation_timer())
+            if not is_mod_command:
+                state.mark_used(channel_login, user_login)
         except Exception as e:
             print(f"[handlers] Failed to send message: {e!r}")

@@ -29,9 +29,10 @@ This bot keeps **Twitch chats lively**, live or offline, by telling jokes, shari
   | `$story` | Tiny wholesome micro-stories |
   | `$touchgrass` | Gentle self-care reminders |
   | `$trivia` | Surprising trivia facts |
-  | `$image <desc>` | AI-generated images |
+  | `$image <desc>` | AI-generated images (off, on, or mods/VIPs only) |
+- **Mod controls**: pause the bot, change cooldowns and image access from chat
 - **Structured chat logging** to `logs/<channel>/<date>/`
-- **Command cooldowns** to avoid spam
+- **Per-channel and per-viewer cooldowns** to avoid spam
 - **Clean modular architecture** (LLM service, Twitch API helper, command registry)
 
 ---
@@ -48,10 +49,12 @@ bot/
     __init__.py
     registry.py        # CommandRegistry + CommandContext
     builtins.py        # about, inputs, joke, nickname, story, trivia, image
+    mod.py             # mod-only controls: bot, cooldown, images, modhelp
   services/
     llm_service.py     # Text + image generation via any compatible LLM server
     logger.py          # File logging (path management & writes)
   handlers.py          # Message dispatch bridge
+  channel_state.py     # Per-channel settings and cooldowns
   app.py               # Wire everything together and run
 resources/
   appSettings.env_example
@@ -100,10 +103,20 @@ TWITCH_BOT_ID=your_numeric_id
 INITIAL_CHANNELS=riotgames
 PREFIX=$
 RUN_WHEN_LIVE=true
+IMAGES_MODE=off
+COOLDOWN_SECONDS=10
+USER_COOLDOWN_SECONDS=30
 LOG_DIRECTORY=logs
 ```
 
-`RUN_WHEN_LIVE` controls whether the bot answers commands during a stream. It defaults to `true`. Set it to `false` to have the bot respond only while the channel is offline; chat is logged either way.
+Bot behavior settings:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `RUN_WHEN_LIVE` | `true` | Answer commands during a stream. `false` = only while offline. Chat is logged either way. |
+| `IMAGES_MODE` | `off` | Who can use `$image`: `off`, `on` (everyone), or `mods` (mods, VIPs and the broadcaster). Only turn it on if your LLM server supports image generation. |
+| `COOLDOWN_SECONDS` | `10` | After the bot replies, how long before anyone in that channel can trigger another command. |
+| `USER_COOLDOWN_SECONDS` | `30` | How long before the same viewer can use a command again. |
 
 Then run the helper to obtain a valid Twitch access token:
 
@@ -122,7 +135,6 @@ The bot works with any server that implements the common `/v1/chat/completions` 
 | `LLM_BASE_URL` | Yes | The server's API address |
 | `LLM_MODEL` | Yes | The model name on that server |
 | `LLM_API_KEY` | Hosted only | Your provider's API key; leave blank for a local server |
-| `IMAGES_ENABLED` | No | `true` to turn on `$image` (default `false`) |
 
 The bot won't start until `LLM_BASE_URL` and `LLM_MODEL` are set.
 
@@ -146,22 +158,36 @@ LLM_MODEL=<model name from LM Studio>
 LLM_API_KEY=
 ```
 
-**Hosted, e.g. OpenAI (paid per command).** OpenAI also supports image generation, so `$image` can be turned on:
+**Hosted, e.g. OpenAI (paid per command).** OpenAI also supports image generation, so `$image` can be turned on with `IMAGES_MODE`:
 
 ```env
 LLM_BASE_URL=https://api.openai.com/v1
 LLM_MODEL=gpt-4o-mini
 LLM_API_KEY=sk-...
-IMAGES_ENABLED=true
+IMAGES_MODE=mods
 ```
 
 Other hosted providers work the same way: use their API base URL, a model they offer, and your key.
 
 Notes:
 
-- Leave `IMAGES_ENABLED` off unless your server supports image generation; `$image` then replies that images aren't available.
+- Leave `IMAGES_MODE=off` unless your server supports image generation; `$image` then replies that images are turned off.
 - Replies are only as good as the model you pick, and a large model on a slow machine may hit the 30-second request timeout. Small instruction-tuned models (3B–8B) are a good starting point.
-- **Upgrading from an older version?** Rename `OPENAI_API_KEY` to `LLM_API_KEY` and add `LLM_BASE_URL=https://api.openai.com/v1` and `LLM_MODEL=gpt-4o-mini` to keep the same behavior as before. Add `IMAGES_ENABLED=true` to keep `$image`.
+- **Upgrading from an older version?** Rename `OPENAI_API_KEY` to `LLM_API_KEY` and add `LLM_BASE_URL=https://api.openai.com/v1` and `LLM_MODEL=gpt-4o-mini` to keep the same behavior as before. Replace `IMAGES_ENABLED=true` with `IMAGES_MODE=on` (or `mods`) to keep `$image`.
+
+### 🛡️ Mod commands
+
+Moderators and the broadcaster can control the bot from chat. Viewers and VIPs can't use these; the bot ignores them. Mod commands work even while the bot is paused or on cooldown.
+
+| Command | What it does |
+|---|---|
+| `$bot off` / `$bot on` | Pause or resume the bot's regular commands. Chat is still logged while paused. |
+| `$cooldown <seconds>` | Set the channel cooldown (0–3600). With no number, shows the current cooldowns. |
+| `$cooldown user <seconds>` | Set the per-viewer cooldown (0–3600). |
+| `$images off\|on\|mods` | Change who can use `$image`. |
+| `$modhelp` | List the mod commands. |
+
+Changes apply only to the channel they're typed in and last until the bot restarts; the env file sets the starting values.
 
 ## 🚀 Usage
 

@@ -5,6 +5,8 @@ import random
 from collections import deque
 from typing import Optional, Deque, Iterable
 
+from bot.channel_state import ChannelState
+
 from .registry import CommandRegistry, CommandContext, CommandHandler
 
 # Expected service interface:
@@ -32,11 +34,19 @@ class BuiltinCommands:
         llm_service: Object that provides `chat()` and `image()` methods.
         max_history: Max number of recent outputs to keep for de-duplication.
         prefix: Command prefix shown in help text (e.g. "$" or "!").
+        state: Per-channel settings (used for the image mode).
     """
 
-    def __init__(self, llm_service, max_history: int = 10, prefix: str = "$"):
+    def __init__(
+        self,
+        llm_service,
+        max_history: int = 10,
+        prefix: str = "$",
+        state: ChannelState | None = None,
+    ):
         self.ai = llm_service
         self.prefix = prefix
+        self.state = state or ChannelState()
         self.recent_jokes: Deque[str] = deque(maxlen=max_history)
         self.recent_stories: Deque[str] = deque(maxlen=max_history)
         self.recent_trivia: Deque[str] = deque(maxlen=max_history)
@@ -154,6 +164,11 @@ class BuiltinCommands:
 
     async def image(self, ctx: CommandContext, arg: str) -> Optional[str]:
         """Create an image via the configured AI service and return a shareable message."""
+        mode = self.state.settings(ctx.channel_login).images_mode
+        if mode == "off":
+            return "🖼️ Images are turned off in this channel."
+        if mode == "mods" and not ctx.is_privileged:
+            return "🖼️ Images are for mods and VIPs in this channel."
         desc = arg.strip()
         if not desc:
             return (
@@ -170,17 +185,20 @@ class BuiltinCommands:
         return "⚠️ No image returned."
 
 
-def register_builtins(registry: CommandRegistry, llm_service) -> BuiltinCommands:
+def register_builtins(
+    registry: CommandRegistry, llm_service, state: ChannelState | None = None
+) -> BuiltinCommands:
     """Register all built-in command handlers on a registry.
 
     Args:
         registry: CommandRegistry instance to populate.
         llm_service: Service that implements `chat()` and `image()`.
+        state: Per-channel settings shared with the rest of the bot.
 
     Returns:
         BuiltinCommands: The stateful command provider instance.
     """
-    cmds = BuiltinCommands(llm_service, prefix=registry.prefixes[0])
+    cmds = BuiltinCommands(llm_service, prefix=registry.prefixes[0], state=state)
 
     # map names to handlers
     mapping: dict[str, CommandHandler] = {

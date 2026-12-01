@@ -89,12 +89,6 @@ class EventSubChatBot:
         self._active = status
         print(f"Active set to {self._active}")
 
-    async def activation_timer(self, seconds: int = 10) -> None:
-        """Temporarily disable, then auto-reenable after `seconds`."""
-        self.set_active(False)
-        await asyncio.sleep(seconds)
-        self.set_active(True)
-
     # ---------------- websocket loop ----------------
 
     async def _run_ws_loop(self) -> None:
