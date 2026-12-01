@@ -1,5 +1,6 @@
 from .registry import CommandRegistry, CommandContext, CommandHandler
 from .builtins import BuiltinCommands, register_builtins
+from .mod import ModCommands, register_mod_commands
 
 __all__ = [
     "CommandRegistry",
@@ -7,4 +8,6 @@ __all__ = [
     "CommandHandler",
     "BuiltinCommands",
     "register_builtins",
+    "ModCommands",
+    "register_mod_commands",
 ]

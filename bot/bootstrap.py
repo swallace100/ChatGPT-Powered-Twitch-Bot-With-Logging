@@ -6,7 +6,8 @@ from typing import Tuple
 
 from dotenv import load_dotenv
 
-from bot.commands import CommandRegistry, register_builtins
+from bot.channel_state import IMAGES_MODES, ChannelSettings, ChannelState
+from bot.commands import CommandRegistry, register_builtins, register_mod_commands
 from bot.services.llm_service import LLMService
 
 # Public exports for other modules
@@ -23,6 +24,7 @@ __all__ = [
     "LOG_DIR",
     "PREFIXES",
     "registry",
+    "channel_state",
     "llm_service",
 ]
 
@@ -59,6 +61,21 @@ def _parse_bool(val: str | None, default: bool = False) -> bool:
     return default
 
 
+def _parse_seconds(val: str | None, default: float) -> float:
+    """Parse a non-negative number of seconds; return `default` if unset or invalid."""
+    try:
+        n = float((val or "").strip())
+    except ValueError:
+        return default
+    return n if n >= 0 else default
+
+
+def _parse_images_mode(val: str | None) -> str:
+    """Parse IMAGES_MODE (off, on, mods); anything else means off."""
+    v = (val or "").strip().lower()
+    return v if v in IMAGES_MODES else "off"
+
+
 def _load_env(env_path: str | os.PathLike = ENV_PATH) -> None:
     """Load environment variables from the given .env path if it exists."""
     p = Path(env_path)
@@ -78,7 +95,11 @@ _load_env(ENV_PATH)
 LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "") or ""
 LLM_MODEL: str = os.getenv("LLM_MODEL", "") or ""
 LLM_API_KEY: str = os.getenv("LLM_API_KEY", "") or ""  # blank for local servers
-IMAGES_ENABLED: bool = _parse_bool(os.getenv("IMAGES_ENABLED"))
+# $image: off, on (everyone), or mods (mods, VIPs and broadcaster)
+IMAGES_MODE: str = _parse_images_mode(os.getenv("IMAGES_MODE"))
+# Seconds after a bot reply before the channel / the same viewer can trigger another
+COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("COOLDOWN_SECONDS"), 10)
+USER_COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("USER_COOLDOWN_SECONDS"), 30)
 CLIENT_ID: str = os.getenv("TWITCH_CLIENT_ID", "") or ""
 ACCESS_TOKEN: str = os.getenv("TWITCH_ACCESS_TOKEN", "") or ""
 BOT_USER_ID: str = os.getenv("TWITCH_BOT_ID", "") or ""  # numeric string
@@ -103,11 +124,18 @@ _require(
 
 # Command registry + LLM service (initialized once per process)
 registry: CommandRegistry = CommandRegistry(prefixes=PREFIXES)
+channel_state: ChannelState = ChannelState(
+    ChannelSettings(
+        images_mode=IMAGES_MODE,
+        cooldown_seconds=COOLDOWN_SECONDS,
+        user_cooldown_seconds=USER_COOLDOWN_SECONDS,
+    )
+)
 llm_service: LLMService = LLMService(
     base_url=LLM_BASE_URL,
     model=LLM_MODEL,
     api_key=LLM_API_KEY,
     log_dir=LOG_DIR,
-    images_enabled=IMAGES_ENABLED,
 )
-register_builtins(registry, llm_service)
+register_builtins(registry, llm_service, channel_state)
+register_mod_commands(registry, channel_state)

@@ -54,6 +54,10 @@ class EventSubChatBot:
             "Content-Type": "application/json",
         }
 
+        # Command tasks run in the background so the WS loop keeps reading chat.
+        self._tasks: set[asyncio.Task] = set()
+        self._busy_channels: set[str] = set()
+
         self._ws: Optional[websockets.WebSocketClientProtocol] = None
         self._session_id: Optional[str] = None
         self._sub_ids: Dict[str, str] = {}  # login -> subscription id
@@ -84,12 +88,6 @@ class EventSubChatBot:
         """Enable/disable the bot’s message handling."""
         self._active = status
         print(f"Active set to {self._active}")
-
-    async def activation_timer(self, seconds: int = 10) -> None:
-        """Temporarily disable, then auto-reenable after `seconds`."""
-        self.set_active(False)
-        await asyncio.sleep(seconds)
-        self.set_active(True)
 
     # ---------------- websocket loop ----------------
 
@@ -152,14 +150,29 @@ class EventSubChatBot:
 
         print(f"[{channel_login} ({broadcaster_id})] {user_login}: {text}")
 
-        if not self._active:
-            return
-
+        # Always log, even while commands are on cooldown.
         self._log_message(channel_login, user_login, text)
 
-        # Delegate to the bridge set in bot.app.build_bot()
-        if hasattr(self, "_command_bridge"):
-            await self._command_bridge(event)
+        if not self._active or not hasattr(self, "_command_bridge"):
+            return
+        if not text.startswith(self.prefixes):
+            return  # not a command; nothing to dispatch
+        if channel_login in self._busy_channels:
+            return  # a command is already running in this channel
+
+        # Run the command in the background so a slow AI reply doesn't stop
+        # the bot from reading and logging chat in the meantime.
+        self._busy_channels.add(channel_login)
+        task = asyncio.create_task(self._command_bridge(event))
+        self._tasks.add(task)
+
+        def _done(t: asyncio.Task) -> None:
+            self._tasks.discard(t)
+            self._busy_channels.discard(channel_login)
+            if not t.cancelled() and t.exception():
+                print(f"[on_chat_message] Command task failed: {t.exception()!r}")
+
+        task.add_done_callback(_done)
 
     # ---------------- REST helpers & utilities ----------------
 
@@ -231,7 +244,8 @@ class EventSubChatBot:
         if cached and (now - cached[1] < 15):
             return cached[0]
 
-        r = requests.get(
+        r = await asyncio.to_thread(
+            requests.get,
             f"{HELIX}/streams",
             headers=self._headers,
             params={"user_id": broadcaster_id},

@@ -17,8 +17,6 @@ DEFAULT_IMAGE_SIZE = "1024x1024"
 # so this stands in when a base URL is set without a key.
 LOCAL_PLACEHOLDER_KEY = "not-needed"
 
-IMAGE_UNAVAILABLE_MSG = "Image generation isn't available with this bot's AI setup."
-
 
 class LLMService:
     """Provider-neutral client for text and image generation.
@@ -31,8 +29,6 @@ class LLMService:
         log_dir: Base directory used when saving generated images from base64.
         base_url: Server endpoint (e.g. http://localhost:11434/v1).
         model: Chat model name on that server (e.g. llama3.2).
-        images_enabled: Whether `image()` calls the API. Off by default, since
-            most servers do not offer image generation.
 
     Notes:
         - `chat()` returns a plain string (or None on failure).
@@ -47,12 +43,10 @@ class LLMService:
         model: str,
         api_key: str | None = None,
         log_dir: str = "logs",
-        images_enabled: bool = False,
     ) -> None:
         self._client = OpenAI(api_key=api_key or LOCAL_PLACEHOLDER_KEY, base_url=base_url)
         self._log_dir = log_dir
         self.model = model
-        self.images_enabled = images_enabled
 
     # ---------- Text ----------
 
@@ -106,10 +100,7 @@ class LLMService:
               - If API returns a hosted URL, (url, None)
               - If API returns base64, (local_file_path, None)
               - On failure/missing data, (None, error_message)
-              - If image generation is disabled, (None, IMAGE_UNAVAILABLE_MSG)
         """
-        if not self.images_enabled:
-            return None, IMAGE_UNAVAILABLE_MSG
         try:
             resp = self._client.images.generate(prompt=prompt, size=size, timeout=timeout)
             data = resp.data[0]

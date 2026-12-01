@@ -45,6 +45,10 @@ def _make_command_bridge(bot: EventSubChatBot) -> Callable[[Dict], Awaitable[Non
             print(f"[bridge] Missing key in event payload: {e!s}. Event: {event}")
             return
 
+        badges = {b.get("set_id", "") for b in event.get("badges") or []}
+        if event.get("chatter_user_id") == broadcaster_id:
+            badges.add("broadcaster")
+
         await handle_chat_message(
             broadcaster_id=broadcaster_id,
             channel_login=channel_login,
@@ -53,7 +57,7 @@ def _make_command_bridge(bot: EventSubChatBot) -> Callable[[Dict], Awaitable[Non
             api_send=bot.send_message,
             suppress_when_live=getattr(bot, "_suppress_when_live", True),
             is_live_fn=bot.is_channel_live,
-            activation_timer=bot.activation_timer,
+            badges=badges,
         )
 
     return _bridge

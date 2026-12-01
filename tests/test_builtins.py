@@ -20,8 +20,10 @@ async def test_builtins_joke_uses_ai(fake_ai):
 
 @pytest.mark.asyncio
 async def test_image_happy_path(fake_ai):
+    from bot.channel_state import ChannelSettings, ChannelState
+
     reg = CommandRegistry(prefixes=("$",))
-    register_builtins(reg, fake_ai)
+    register_builtins(reg, fake_ai, ChannelState(ChannelSettings(images_mode="on")))
     from bot.commands import CommandContext
 
     ctx = CommandContext(broadcaster_id="b", channel_login="c", user_login="u")
