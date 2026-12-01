@@ -7,7 +7,18 @@ from typing import Tuple
 from dotenv import load_dotenv
 
 from bot.channel_state import IMAGES_MODES, ChannelSettings, ChannelState
-from bot.commands import CommandRegistry, register_builtins, register_mod_commands
+from bot.commands import (
+    CommandRegistry,
+    register_builtins,
+    register_custom_commands,
+    register_mod_commands,
+)
+from bot.customization import (
+    load_custom_commands,
+    load_personality,
+    load_timed_messages,
+)
+from bot.timed_messages import TimedMessenger
 from bot.services.llm_service import LLMService
 
 # Public exports for other modules
@@ -28,6 +39,7 @@ __all__ = [
     "registry",
     "channel_state",
     "llm_service",
+    "timed_messenger",
 ]
 
 
@@ -98,6 +110,8 @@ LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "") or ""
 LLM_MODEL: str = os.getenv("LLM_MODEL", "") or ""
 LLM_API_KEY: str = os.getenv("LLM_API_KEY", "") or ""  # blank for local servers
 # $image: off, on (everyone), or mods (mods, VIPs and broadcaster)
+# Short personality line; resources/personality.txt takes precedence if it exists
+BOT_PERSONALITY: str = load_personality(os.getenv("BOT_PERSONALITY", "") or "")
 IMAGES_MODE: str = _parse_images_mode(os.getenv("IMAGES_MODE"))
 # Seconds after a bot reply before the channel / the same viewer can trigger another
 COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("COOLDOWN_SECONDS"), 10)
@@ -141,6 +155,12 @@ llm_service: LLMService = LLMService(
     model=LLM_MODEL,
     api_key=LLM_API_KEY,
     log_dir=LOG_DIR,
+    personality=BOT_PERSONALITY,
 )
 register_builtins(registry, llm_service, channel_state)
 register_mod_commands(registry, channel_state)
+# Custom text commands from resources/commands.json (registered last so they
+# can't replace built-in or mod commands)
+register_custom_commands(registry, load_custom_commands())
+# Timed messages from resources/timed_messages.json
+timed_messenger: TimedMessenger = TimedMessenger(load_timed_messages(), channel_state)

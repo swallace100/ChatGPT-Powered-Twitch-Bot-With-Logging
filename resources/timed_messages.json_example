@@ -1,0 +1,9 @@
+{
+  "interval_minutes": 15,
+  "min_chat_messages": 5,
+  "messages": [
+    "Enjoying the stream? Hit follow so you don't miss the next one!",
+    "Try $joke, $trivia or $story to chat with the bot.",
+    "Join the Discord with $discord"
+  ]
+}

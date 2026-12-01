@@ -47,6 +47,8 @@ class BuiltinCommands:
         self.ai = llm_service
         self.prefix = prefix
         self.state = state or ChannelState()
+        # Set by register_builtins so `inputs` can include custom commands.
+        self.registry: CommandRegistry | None = None
         self.recent_jokes: Deque[str] = deque(maxlen=max_history)
         self.recent_stories: Deque[str] = deque(maxlen=max_history)
         self.recent_trivia: Deque[str] = deque(maxlen=max_history)
@@ -79,7 +81,8 @@ class BuiltinCommands:
 
     async def inputs(self, ctx: CommandContext, arg: str) -> Optional[str]:
         """List available commands."""
-        return "📋 Commands: " + self._cmds(*BUILTIN_COMMANDS)
+        names = self.registry.public_commands() if self.registry else BUILTIN_COMMANDS
+        return "📋 Commands: " + self._cmds(*names)
 
     async def touchgrass(self, ctx: CommandContext, arg: str) -> Optional[str]:
         """Encourage a brief wellness break."""
@@ -199,6 +202,7 @@ def register_builtins(
         BuiltinCommands: The stateful command provider instance.
     """
     cmds = BuiltinCommands(llm_service, prefix=registry.prefixes[0], state=state)
+    cmds.registry = registry
 
     # map names to handlers
     mapping: dict[str, CommandHandler] = {

@@ -31,6 +31,7 @@ This bot keeps **Twitch chats lively**, live or offline, by telling jokes, shari
   | `$trivia` | Surprising trivia facts |
   | `$image <desc>` | AI-generated images (off, on, or mods/VIPs only) |
 - **Mod controls**: pause the bot, change cooldowns and image access from chat
+- **Make it yours**: give the bot a personality, add text commands like `$discord`, and post timed messages while chat is active
 - **Structured chat logging** to `logs/<channel>/<date>/`
 - **Per-channel and per-viewer cooldowns** to avoid spam
 - **Clean modular architecture** (LLM service, Twitch API helper, command registry)
@@ -50,15 +51,21 @@ bot/
     registry.py        # CommandRegistry + CommandContext
     builtins.py        # about, inputs, joke, nickname, story, trivia, image
     mod.py             # mod-only controls: bot, cooldown, images, modhelp
+    custom.py          # text commands from resources/commands.json
   services/
     llm_service.py     # Text + image generation via any compatible LLM server
     logger.py          # File logging (path management & writes)
   handlers.py          # Message dispatch bridge
   twitch_auth.py       # Token validation, refresh and authenticated Helix requests
   channel_state.py     # Per-channel settings and cooldowns
+  customization.py     # Loads personality, custom commands and timed messages
+  timed_messages.py    # Posts timed messages while chat is active
   app.py               # Wire everything together and run
 resources/
   appSettings.env_example
+  personality.txt_example
+  commands.json_example
+  timed_messages.json_example
 tests/
   test_*.py
 ```
@@ -199,6 +206,39 @@ Moderators and the broadcaster can control the bot from chat. Viewers and VIPs c
 | `$modhelp` | List the mod commands. |
 
 Changes apply only to the channel they're typed in and last until the bot restarts; the env file sets the starting values.
+
+### 🎨 Customizing the bot
+
+Three optional files in `resources/` let you make the bot your own. Copy an `_example` file, drop `_example` from the name, and edit it. Your copies are git-ignored. Changes take effect when the bot restarts. If a file has a mistake, the bot won't start and tells you what to fix.
+
+**Personality** (`resources/personality.txt`). Describes how the bot talks; it's included in every AI command (`$joke`, `$story`, `$trivia`, `$nickname`). For a one-liner, set `BOT_PERSONALITY=` in `appSettings.env` instead; the file wins if both exist.
+
+```text
+You are Sprocket, a cheerful robot sidekick who loves retro games.
+You speak with upbeat energy, make the occasional gaming pun, and never punch down.
+```
+
+**Text commands** (`resources/commands.json`). Fixed replies that don't use the AI, so they're free and instant. `{user}` becomes the name of the viewer who asked. They follow the same cooldowns and `$bot off` as other commands, show up in `$inputs`, and can't replace built-in or mod commands.
+
+```json
+{
+  "discord": "Join the community Discord: https://discord.gg/your-invite",
+  "hug": "{user} sends a big hug to chat! 🤗"
+}
+```
+
+**Timed messages** (`resources/timed_messages.json`). Posted in rotation in each channel, but only when at least `interval_minutes` have passed **and** viewers have sent at least `min_chat_messages` since the last one, so the bot never talks to an empty room. Nothing is posted while the bot is paused with `$bot off`.
+
+```json
+{
+  "interval_minutes": 15,
+  "min_chat_messages": 5,
+  "messages": [
+    "Enjoying the stream? Hit follow so you don't miss the next one!",
+    "Try $joke, $trivia or $story to chat with the bot."
+  ]
+}
+```
 
 ## 🚀 Usage
 

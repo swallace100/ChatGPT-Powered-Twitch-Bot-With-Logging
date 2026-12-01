@@ -74,6 +74,8 @@ class EventSubChatBot:
         # Command tasks run in the background so the WS loop keeps reading chat.
         self._tasks: set[asyncio.Task] = set()
         self._busy_channels: set[str] = set()
+        # Called with the channel login for each viewer message (not the bot's own).
+        self.chat_listeners: list[Callable[[str], None]] = []
 
         self._connect = connect
         self._ws: Any = None
@@ -240,6 +242,10 @@ class EventSubChatBot:
 
         # Always log, even while commands are on cooldown.
         self._log_message(channel_login, user_login, text)
+
+        if str(event.get("chatter_user_id", "")) != self.bot_user_id:
+            for listener in self.chat_listeners:
+                listener(channel_login)
 
         if not self._active or not hasattr(self, "_command_bridge"):
             return
