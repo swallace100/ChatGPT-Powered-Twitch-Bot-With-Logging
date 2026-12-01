@@ -54,6 +54,7 @@ class CommandRegistry:
         self._prefixes: Tuple[str, ...] = prefixes
         self._handlers: Dict[str, CommandHandler] = {}
         self._mod_only: set[str] = set()
+        self._aliases: set[str] = set()
 
     # --- Registration ---
 
@@ -97,6 +98,7 @@ class CommandRegistry:
         if target_key not in self._handlers:
             raise KeyError(f"Target command not found: {target}")
         self._handlers[alias_key] = self._handlers[target_key]
+        self._aliases.add(alias_key)
         if target_key in self._mod_only:
             self._mod_only.add(alias_key)
 
@@ -146,6 +148,18 @@ class CommandRegistry:
         return await handler(ctx, arg)
 
     # --- Introspection ---
+
+    def has(self, name: str) -> bool:
+        """Return True if a command or alias with this name is registered."""
+        return name.strip().lower() in self._handlers
+
+    def public_commands(self) -> Tuple[str, ...]:
+        """Viewer commands in registration order (no aliases or mod commands)."""
+        return tuple(
+            name
+            for name in self._handlers
+            if name not in self._aliases and name not in self._mod_only
+        )
 
     def list_commands(self) -> Tuple[str, ...]:
         """

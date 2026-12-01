@@ -18,9 +18,10 @@ from bot.bootstrap import (
     LOG_DIR,
     PREFIXES,
     RUN_WHEN_LIVE,
+    timed_messenger,
 )
 from bot.eventsub_bot import EventSubChatBot
-from bot.handlers import handle_chat_message
+from bot.handlers import fit_chat_message, handle_chat_message
 
 
 def _make_command_bridge(bot: EventSubChatBot) -> Callable[[Dict], Awaitable[None]]:
@@ -84,7 +85,22 @@ def build_bot() -> EventSubChatBot:
 
     # Attach the command bridge the WS handler will call.
     bot._command_bridge = _make_command_bridge(bot)
+    # Count viewer messages so timed messages only post while chat is active.
+    bot.chat_listeners.append(timed_messenger.record_chat)
     return bot
+
+
+async def _run_bot(bot: EventSubChatBot) -> None:
+    """Run the bot plus background jobs (timed messages) until it stops."""
+
+    def send(broadcaster_id: str, message: str) -> None:
+        bot.send_message(broadcaster_id, BOT_USER_ID, fit_chat_message(message))
+
+    timed = asyncio.create_task(timed_messenger.run(lambda: bot._login_to_id, send))
+    try:
+        await bot.start()
+    finally:
+        timed.cancel()
 
 
 async def _run_with_signals(coro: Awaitable[None]) -> None:
@@ -134,7 +150,7 @@ def run() -> None:
     ), "bot.start must be defined as `async def start(self):`"
 
     try:
-        asyncio.run(_run_with_signals(bot.start()))
+        asyncio.run(_run_with_signals(_run_bot(bot)))
     except KeyboardInterrupt:
         # Redundant in most cases due to signal handling, but harmless.
         pass

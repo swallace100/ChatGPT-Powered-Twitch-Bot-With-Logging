@@ -23,11 +23,12 @@ Planned work, roughly in order. Each phase is its own branch and pull request.
 - [x] Refresh the Twitch access token with `TWITCH_REFRESH_TOKEN`, retry on 401 errors, and save new tokens to the env file
 - [x] Validate the token hourly and refresh it before it expires
 
-## Phase 4 – Streamer customization
+## ✅ Phase 4 – Streamer customization
 
-- [ ] Personality: `BOT_PERSONALITY` (or `resources/personality.txt`) used as the system prompt for AI commands
-- [ ] Custom text commands from `resources/commands.json` (`$discord`, `$socials`, …), no AI call
-- [ ] Timed messages posted every N minutes, only while chat is active
+- [x] Personality: `BOT_PERSONALITY` (or `resources/personality.txt`) used as the system prompt for AI commands
+- [x] Custom text commands from `resources/commands.json` (`$discord`, `$socials`, …), no AI call
+- [x] Timed messages posted every N minutes, only while chat is active
+- [ ] Later: a mod command to reload these files without restarting
 
 ## Phase 5 – `$recap`
 

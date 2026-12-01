@@ -12,6 +12,12 @@ from openai import OpenAI
 
 DEFAULT_IMAGE_SIZE = "1024x1024"
 
+# Sent as the system message with every AI command; the personality is added to it.
+BASE_SYSTEM_PROMPT = (
+    "You are a chatbot in a Twitch chat. Keep replies short, friendly and "
+    "suitable for a general audience. Reply with the requested text only."
+)
+
 
 # The client library refuses an empty key, but local servers ignore it,
 # so this stands in when a base URL is set without a key.
@@ -29,6 +35,8 @@ class LLMService:
         log_dir: Base directory used when saving generated images from base64.
         base_url: Server endpoint (e.g. http://localhost:11434/v1).
         model: Chat model name on that server (e.g. llama3.2).
+        personality: Optional description of the bot's personality, added to
+            the system message for every chat request.
 
     Notes:
         - `chat()` returns a plain string (or None on failure).
@@ -43,10 +51,19 @@ class LLMService:
         model: str,
         api_key: str | None = None,
         log_dir: str = "logs",
+        personality: str = "",
     ) -> None:
         self._client = OpenAI(api_key=api_key or LOCAL_PLACEHOLDER_KEY, base_url=base_url)
         self._log_dir = log_dir
         self.model = model
+        self.personality = personality.strip()
+
+    @property
+    def system_prompt(self) -> str:
+        """The system message: the base instructions plus the personality."""
+        if not self.personality:
+            return BASE_SYSTEM_PROMPT
+        return f"{BASE_SYSTEM_PROMPT}\n\nYour personality:\n{self.personality}"
 
     # ---------- Text ----------
 
@@ -60,7 +77,7 @@ class LLMService:
         """Generate a short text response for the given prompt.
 
         Args:
-            prompt: System-style instruction. (Kept simple for your use case.)
+            prompt: What to write (sent as the user message).
             model: Model name to use. Defaults to the service's configured model.
             temperature: Sampling temperature.
             timeout: Optional request timeout in seconds.
@@ -71,7 +88,10 @@ class LLMService:
         try:
             resp = self._client.chat.completions.create(
                 model=model or self.model,
-                messages=[{"role": "system", "content": prompt}],
+                messages=[
+                    {"role": "system", "content": self.system_prompt},
+                    {"role": "user", "content": prompt},
+                ],
                 temperature=temperature,
                 timeout=timeout,
             )
