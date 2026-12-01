@@ -45,9 +45,8 @@ This bot keeps **Twitch chats lively**, live or offline, by telling jokes, shari
 ```bash
 bot/
   __init__.py
-  config.py            # Loads .env, parses types, sets defaults
-  twitch_api.py        # Helix REST calls (send_message, users, streams)
-  eventsub_bot.py      # WebSocket session + subscriptions
+  bootstrap.py         # Loads settings from .env and builds shared services
+  eventsub_bot.py      # WebSocket session, subscriptions and Helix calls
   commands/
     __init__.py
     registry.py        # CommandRegistry + CommandContext
@@ -57,7 +56,6 @@ bot/
     custom.py          # text commands from resources/commands.json
   services/
     llm_service.py     # Text + image generation via any compatible LLM server
-    logger.py          # File logging (path management & writes)
   handlers.py          # Message dispatch bridge
   twitch_auth.py       # Token validation, refresh and authenticated Helix requests
   channel_state.py     # Per-channel settings and cooldowns
@@ -90,7 +88,7 @@ or for development
 make install-dev
 ```
 
-- Acounts
+- Accounts
   - Twitch Dev account: [Twitch Dev Console](https://dev.twitch.tv/console/apps)
   - An LLM: either a local server such as [Ollama](https://ollama.com) (free), or an API key from a hosted provider
 
@@ -338,7 +336,7 @@ Bot: Why did the GPU go to therapy? It couldn't handle the parallel stress.
 
 ## 🧪 Testing
 
-Lightweight test suite using `pytest` and `pytest-asyncio`.
+Lightweight test suite using `pytest` and `pytest-asyncio`. The tests don't need real Twitch or LLM settings, and they run on every pull request through GitHub Actions, along with Ruff and Black.
 
 ```bash
 make test
@@ -367,7 +365,7 @@ make precommit     # Run lint + format hooks
 make test          # Run unit tests
 ```
 
-Hooks are configured in `pyproject.toml` and automatically installed via `pre-commit`.
+Hooks are configured in `.pre-commit-config.yaml` and installed by `make install-dev`.
 
 ## 🗂️ Logging Output
 

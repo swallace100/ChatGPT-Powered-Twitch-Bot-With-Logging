@@ -1,4 +1,5 @@
 import pytest
+
 from bot.handlers import handle_chat_message
 
 

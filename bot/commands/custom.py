@@ -8,13 +8,11 @@ These commands don't call the AI, so they cost nothing to run.
 
 from __future__ import annotations
 
-from typing import Optional
-
 from .registry import CommandContext, CommandHandler, CommandRegistry
 
 
 def _make_handler(reply: str) -> CommandHandler:
-    async def handler(ctx: CommandContext, arg: str) -> Optional[str]:
+    async def handler(ctx: CommandContext, arg: str) -> str | None:
         return reply.replace("{user}", ctx.user_login)
 
     return handler

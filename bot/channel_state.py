@@ -9,8 +9,8 @@ the bot restarts and only affect that channel.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Callable
 
 # Who can use a gated command: nobody, everyone, or mods/VIPs/broadcaster.
 ACCESS_MODES: tuple[str, ...] = ("off", "on", "mods")

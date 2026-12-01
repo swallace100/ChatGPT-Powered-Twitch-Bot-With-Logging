@@ -7,8 +7,6 @@ they were typed in and last until the bot restarts.
 
 from __future__ import annotations
 
-from typing import Optional
-
 from bot.channel_state import (
     ACCESS_MODES,
     MAX_COOLDOWN_SECONDS,
@@ -50,7 +48,7 @@ class ModCommands:
         self.state = state
         self.prefix = prefix
 
-    async def bot(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def bot(self, ctx: CommandContext, arg: str) -> str | None:
         """Pause or resume the bot's regular commands: bot on|off."""
         s = self.state.settings(ctx.channel_login)
         choice = arg.strip().lower()
@@ -63,7 +61,7 @@ class ModCommands:
         status = "on" if s.enabled else "paused"
         return f"🤖 Bot is {status}. Use {self.prefix}bot on|off."
 
-    async def cooldown(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def cooldown(self, ctx: CommandContext, arg: str) -> str | None:
         """Show or set cooldowns: cooldown [user|recap] <seconds>."""
         s = self.state.settings(ctx.channel_login)
         parts = arg.lower().split()
@@ -94,7 +92,7 @@ class ModCommands:
         s.cooldown_seconds = seconds
         return f"⏱️ Channel cooldown set to {_fmt_seconds(seconds)}."
 
-    async def images(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def images(self, ctx: CommandContext, arg: str) -> str | None:
         """Show or set who can use the image command: images off|on|mods."""
         s = self.state.settings(ctx.channel_login)
         choice = arg.strip().lower()
@@ -103,7 +101,7 @@ class ModCommands:
             return f"🖼️ Images {_WHO[choice]}."
         return f"🖼️ Images are {s.images_mode}. " f"Use {self.prefix}images off|on|mods."
 
-    async def recapmode(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def recapmode(self, ctx: CommandContext, arg: str) -> str | None:
         """Show or set who can use the recap command: recapmode off|on|mods."""
         s = self.state.settings(ctx.channel_login)
         choice = arg.strip().lower()
@@ -112,7 +110,7 @@ class ModCommands:
             return f"📝 Recaps {_WHO[choice]}."
         return f"📝 Recaps are {s.recap_mode}. Use {self.prefix}recapmode off|on|mods."
 
-    async def modmode(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def modmode(self, ctx: CommandContext, arg: str) -> str | None:
         """Show or set auto-moderation: modmode off|flag|on."""
         s = self.state.settings(ctx.channel_login)
         choice = arg.strip().lower()
@@ -129,7 +127,7 @@ class ModCommands:
             f"Use {self.prefix}modmode off|flag|on."
         )
 
-    async def modhelp(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def modhelp(self, ctx: CommandContext, arg: str) -> str | None:
         """List the mod commands."""
         p = self.prefix
         return (

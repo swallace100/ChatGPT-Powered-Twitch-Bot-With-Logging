@@ -1,9 +1,5 @@
-from .config import BotConfig, load_config
-from .app import build_bot, run
+"""AI-powered Twitch chatbot.
 
-__all__ = [
-    "BotConfig",
-    "load_config",
-    "build_bot",
-    "run",
-]
+Kept free of imports on purpose: importing a submodule such as `bot.handlers`
+should not load the app or read settings. Start the bot with `bot.app.run()`.
+"""

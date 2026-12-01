@@ -3,11 +3,11 @@ from __future__ import annotations
 import asyncio
 import random
 from collections import deque
-from typing import Optional, Deque, Iterable
+from collections.abc import Iterable
 
 from bot.channel_state import ChannelState
 
-from .registry import CommandRegistry, CommandContext, CommandHandler
+from .registry import CommandContext, CommandHandler, CommandRegistry
 
 # Expected service interface:
 #   - llm_service.chat(prompt: str) -> Optional[str]
@@ -49,14 +49,14 @@ class BuiltinCommands:
         self.state = state or ChannelState()
         # Set by register_builtins so `inputs` can include custom commands.
         self.registry: CommandRegistry | None = None
-        self.recent_jokes: Deque[str] = deque(maxlen=max_history)
-        self.recent_stories: Deque[str] = deque(maxlen=max_history)
-        self.recent_trivia: Deque[str] = deque(maxlen=max_history)
-        self.recent_nicknames: Deque[str] = deque(maxlen=max_history)
+        self.recent_jokes: deque[str] = deque(maxlen=max_history)
+        self.recent_stories: deque[str] = deque(maxlen=max_history)
+        self.recent_trivia: deque[str] = deque(maxlen=max_history)
+        self.recent_nicknames: deque[str] = deque(maxlen=max_history)
 
     # ----- helpers -----
 
-    async def _chat(self, prompt: str) -> Optional[str]:
+    async def _chat(self, prompt: str) -> str | None:
         """Call the (blocking) AI service in a worker thread."""
         return await asyncio.to_thread(self.ai.chat, prompt)
 
@@ -71,7 +71,7 @@ class BuiltinCommands:
 
     # ----- handlers (all async, return Optional[str]) -----
 
-    async def about(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def about(self, ctx: CommandContext, arg: str) -> str | None:
         """Describe the bot and its purpose."""
         return (
             "HeyGuys 👋 I’m an AI-powered chatbot. "
@@ -79,19 +79,19 @@ class BuiltinCommands:
             f"{self._cmds('joke', 'trivia', 'story', 'nickname', 'image')}. ✨"
         )
 
-    async def inputs(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def inputs(self, ctx: CommandContext, arg: str) -> str | None:
         """List available commands."""
         names = self.registry.public_commands() if self.registry else BUILTIN_COMMANDS
         return "📋 Commands: " + self._cmds(*names)
 
-    async def touchgrass(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def touchgrass(self, ctx: CommandContext, arg: str) -> str | None:
         """Encourage a brief wellness break."""
         return (
             "🌱 Touch grass break: breathe, stretch, and look at something far away. "
             "Your brain will thank you. 😎"
         )
 
-    async def joke(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def joke(self, ctx: CommandContext, arg: str) -> str | None:
         """Generate one short, original, Twitch-friendly joke."""
         banlist = self._join_recent(self.recent_jokes)
         prompt = (
@@ -105,7 +105,7 @@ class BuiltinCommands:
             self.recent_jokes.append(joke)
         return joke
 
-    async def nickname(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def nickname(self, ctx: CommandContext, arg: str) -> str | None:
         """Generate a playful nickname; return a formatted response."""
         banlist = self._join_recent(self.recent_nicknames)
         prompt = (
@@ -120,7 +120,7 @@ class BuiltinCommands:
             return f"🎭 Your new nickname: {name}"
         return None
 
-    async def story(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def story(self, ctx: CommandContext, arg: str) -> str | None:
         """Generate a wholesome micro-story under 150 characters."""
         banlist = self._join_recent(self.recent_stories)
         prompt = (
@@ -135,10 +135,10 @@ class BuiltinCommands:
             return f"📖 {story}"
         return None
 
-    async def trivia(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def trivia(self, ctx: CommandContext, arg: str) -> str | None:
         """Return a punchy, surprising trivia fact (≤150 chars)."""
         banlist = self._join_recent(self.recent_trivia)
-        topic = arg.strip() or random.choice(
+        topic = arg.strip() or random.choice(  # noqa: S311 (not for security)
             [
                 "history",
                 "internet",
@@ -165,7 +165,7 @@ class BuiltinCommands:
             return f"🤓 {fact}"
         return None
 
-    async def image(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def image(self, ctx: CommandContext, arg: str) -> str | None:
         """Create an image via the configured AI service and return a shareable message."""
         mode = self.state.settings(ctx.channel_login).images_mode
         if mode == "off":

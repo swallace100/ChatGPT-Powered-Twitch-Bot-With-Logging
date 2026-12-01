@@ -5,29 +5,30 @@ import asyncio
 import contextlib
 import inspect
 import signal
-from typing import Awaitable, Callable, Dict
+from collections.abc import Awaitable, Callable
 
 from bot.bootstrap import (
-    ENV_PATH,
+    ACCESS_TOKEN,
+    BOT_USER_ID,
     CLIENT_ID,
     CLIENT_SECRET,
-    ACCESS_TOKEN,
-    REFRESH_TOKEN,
-    BOT_USER_ID,
+    ENV_PATH,
     INITIAL_CHANNELS,
     LOG_DIR,
     PREFIXES,
+    REFRESH_TOKEN,
     RUN_WHEN_LIVE,
-    timed_messenger,
-    recap_command,
     moderator,
+    recap_command,
+    require_settings,
+    timed_messenger,
 )
 from bot.eventsub_bot import EventSubChatBot
 from bot.handlers import fit_chat_message, handle_chat_message
 from bot.moderation import badges_from_event
 
 
-def _make_command_bridge(bot: EventSubChatBot) -> Callable[[Dict], Awaitable[None]]:
+def _make_command_bridge(bot: EventSubChatBot) -> Callable[[dict], Awaitable[None]]:
     """Create a coroutine that adapts EventSub events to the command handler.
 
     The bridge extracts safe fields from the EventSub 'channel.chat.message' event
@@ -41,7 +42,7 @@ def _make_command_bridge(bot: EventSubChatBot) -> Callable[[Dict], Awaitable[Non
         Coroutine function accepting a raw EventSub event dict.
     """
 
-    async def _bridge(event: Dict) -> None:
+    async def _bridge(event: dict) -> None:
         try:
             channel_login = event["broadcaster_user_login"]
             broadcaster_id = event["broadcaster_user_id"]
@@ -148,12 +149,12 @@ async def _run_with_signals(coro: Awaitable[None]) -> None:
 
 def run() -> None:
     """Entry point used by main.py."""
+    require_settings()
     bot = build_bot()
 
     # Sanity check: ensure start is async
-    assert inspect.iscoroutinefunction(
-        bot.start
-    ), "bot.start must be defined as `async def start(self):`"
+    if not inspect.iscoroutinefunction(bot.start):
+        raise TypeError("bot.start must be defined as `async def start(self):`")
 
     try:
         asyncio.run(_run_with_signals(_run_bot(bot)))
@@ -172,7 +173,5 @@ def run() -> None:
         raise e
     finally:
         # Try to close the websocket cleanly
-        try:
+        with contextlib.suppress(Exception):
             asyncio.run(bot.stop())
-        except Exception:
-            pass

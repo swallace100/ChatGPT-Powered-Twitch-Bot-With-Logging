@@ -1,5 +1,6 @@
-from bot.commands import CommandRegistry, CommandContext
 import pytest
+
+from bot.commands import CommandContext, CommandRegistry
 
 
 @pytest.mark.asyncio

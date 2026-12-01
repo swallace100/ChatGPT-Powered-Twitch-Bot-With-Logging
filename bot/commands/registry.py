@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Callable, Awaitable, Optional, Dict, Tuple
 
 # Twitch badge set IDs that grant extra permissions.
 MOD_BADGES = frozenset({"broadcaster", "moderator"})
@@ -36,13 +36,13 @@ class CommandContext:
 
 
 # Async handler signature: (ctx, arg) -> Optional[str]
-CommandHandler = Callable[[CommandContext, str], Awaitable[Optional[str]]]
+CommandHandler = Callable[[CommandContext, str], Awaitable[str | None]]
 
 
 class CommandRegistry:
     """Registry that parses prefixed chat messages and dispatches them to async handlers."""
 
-    def __init__(self, prefixes: Tuple[str, ...] = ("$",)):
+    def __init__(self, prefixes: tuple[str, ...] = ("$",)):
         """
         Initialize a new command registry.
 
@@ -51,8 +51,8 @@ class CommandRegistry:
         """
         if not isinstance(prefixes, tuple):
             prefixes = tuple(prefixes)
-        self._prefixes: Tuple[str, ...] = prefixes
-        self._handlers: Dict[str, CommandHandler] = {}
+        self._prefixes: tuple[str, ...] = prefixes
+        self._handlers: dict[str, CommandHandler] = {}
         self._mod_only: set[str] = set()
         self._aliases: set[str] = set()
 
@@ -104,7 +104,7 @@ class CommandRegistry:
 
     # --- parsing ---
 
-    def parse(self, text: str) -> Tuple[Optional[str], str]:
+    def parse(self, text: str) -> tuple[str | None, str]:
         """
         Parse a message for a prefixed command.
 
@@ -126,7 +126,7 @@ class CommandRegistry:
 
     # --- Dispatch ---
 
-    async def dispatch(self, ctx: CommandContext, text: str) -> Optional[str]:
+    async def dispatch(self, ctx: CommandContext, text: str) -> str | None:
         """
         Execute the appropriate command handler for a message.
 
@@ -153,7 +153,7 @@ class CommandRegistry:
         """Return True if a command or alias with this name is registered."""
         return name.strip().lower() in self._handlers
 
-    def public_commands(self) -> Tuple[str, ...]:
+    def public_commands(self) -> tuple[str, ...]:
         """Viewer commands in registration order (no aliases or mod commands)."""
         return tuple(
             name
@@ -161,14 +161,14 @@ class CommandRegistry:
             if name not in self._aliases and name not in self._mod_only
         )
 
-    def list_commands(self) -> Tuple[str, ...]:
+    def list_commands(self) -> tuple[str, ...]:
         """
         Return a sorted tuple of all registered command names.
         """
         return tuple(sorted(self._handlers.keys()))
 
     @property
-    def prefixes(self) -> Tuple[str, ...]:
+    def prefixes(self) -> tuple[str, ...]:
         """
         Return the tuple of active command prefixes (e.g. "$", "!").
         """

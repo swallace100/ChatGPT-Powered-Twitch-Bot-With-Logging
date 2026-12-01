@@ -12,8 +12,9 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import re
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Callable, Iterable, NamedTuple, Optional
+from typing import NamedTuple
 
 from bot.channel_state import ChannelState
 
@@ -148,7 +149,7 @@ class RecapCommand:
             return self.default_minutes
         return min(max(minutes, 1), MAX_RECAP_MINUTES)
 
-    async def recap(self, ctx: CommandContext, arg: str) -> Optional[str]:
+    async def recap(self, ctx: CommandContext, arg: str) -> str | None:
         settings = self.state.settings(ctx.channel_login)
         if settings.recap_mode == "off":
             return "📝 Recaps are turned off in this channel."

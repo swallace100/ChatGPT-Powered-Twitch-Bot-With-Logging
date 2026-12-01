@@ -20,11 +20,12 @@ import datetime as dt
 import re
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
 
-from bot.channel_state import MODERATION_MODES, ChannelState
+from bot.channel_state import ChannelState
 from bot.commands.registry import PRIVILEGED_BADGES
 from bot.customization import CustomizationError, _read_json
 
@@ -126,7 +127,9 @@ def load_moderation_rules(path: Path = MODERATION_PATH) -> ModerationRules:
             raise CustomizationError(f'{path}: "blocked_words" must be a list of text.')
         rules.blocked_words = [w.strip() for w in words if w.strip()]
     except (TypeError, ValueError) as e:
-        raise CustomizationError(f"{path}: a number setting isn't a number ({e}).")
+        raise CustomizationError(
+            f"{path}: a number setting isn't a number ({e})."
+        ) from None
     return rules
 
 
@@ -207,7 +210,7 @@ class Moderator:
         q.append((now, norm))
         return sum(1 for _, t in q if t == norm)
 
-    def check(self, channel: str, user: str, event: dict) -> Optional[Violation]:
+    def check(self, channel: str, user: str, event: dict) -> Violation | None:
         """Return the first rule the message breaks, or None. Updates repeat history."""
         r = self.rules
         text = (event.get("message") or {}).get("text", "")
@@ -236,7 +239,7 @@ class Moderator:
 
     # ----- review & act -----
 
-    def review(self, event: dict, bot_user_id: str) -> Optional[Violation]:
+    def review(self, event: dict, bot_user_id: str) -> Violation | None:
         """Check a chat event if moderation is on for its channel.
 
         Returns the violation (if any) so the caller can skip command handling

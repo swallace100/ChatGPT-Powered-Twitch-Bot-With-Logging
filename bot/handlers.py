@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-from typing import Awaitable, Callable, Iterable, Optional
+import asyncio
+from collections.abc import Awaitable, Callable, Iterable
 
+from bot.bootstrap import BOT_USER_ID, channel_state, registry
 from bot.channel_state import ChannelState
 from bot.commands import CommandContext
-from bot.bootstrap import registry, channel_state, BOT_USER_ID
-
-import asyncio
 
 # api_send: (broadcaster_id, sender_id, message) -> None
 # is_live_fn: async (broadcaster_id) -> bool
@@ -78,7 +77,7 @@ async def handle_chat_message(
             return
 
     try:
-        reply: Optional[str] = await registry.dispatch(ctx, text)
+        reply: str | None = await registry.dispatch(ctx, text)
     except Exception as e:
         # Never let a bad handler take down the socket loop
         print(f"[handlers] Command dispatch error: {e!r}")

@@ -2,11 +2,15 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Tuple
 
 from dotenv import load_dotenv
 
-from bot.channel_state import ACCESS_MODES, ChannelSettings, ChannelState
+from bot.channel_state import (
+    ACCESS_MODES,
+    MODERATION_MODES,
+    ChannelSettings,
+    ChannelState,
+)
 from bot.commands import (
     CommandRegistry,
     RecapCommand,
@@ -20,9 +24,9 @@ from bot.customization import (
     load_personality,
     load_timed_messages,
 )
-from bot.moderation import MODERATION_MODES, Moderator, load_moderation_rules
-from bot.timed_messages import TimedMessenger
+from bot.moderation import Moderator, load_moderation_rules
 from bot.services.llm_service import LLMService
+from bot.timed_messages import TimedMessenger
 
 # Public exports for other modules
 __all__ = [
@@ -45,6 +49,7 @@ __all__ = [
     "timed_messenger",
     "recap_command",
     "moderator",
+    "require_settings",
 ]
 
 
@@ -139,22 +144,29 @@ ACCESS_TOKEN: str = os.getenv("TWITCH_ACCESS_TOKEN", "") or ""
 REFRESH_TOKEN: str = os.getenv("TWITCH_REFRESH_TOKEN", "") or ""
 CLIENT_SECRET: str = os.getenv("TWITCH_CLIENT_SECRET", "") or ""  # confidential apps only
 BOT_USER_ID: str = os.getenv("TWITCH_BOT_ID", "") or ""  # numeric string
-INITIAL_CHANNELS: Tuple[str, ...] = tuple(_split_list(os.getenv("INITIAL_CHANNELS")))
+INITIAL_CHANNELS: tuple[str, ...] = tuple(_split_list(os.getenv("INITIAL_CHANNELS")))
 LOG_DIR: str = os.getenv("LOG_DIRECTORY", "logs")
 # Respond to commands while the channel is live (default: yes).
 RUN_WHEN_LIVE: bool = _parse_bool(os.getenv("RUN_WHEN_LIVE"), default=True)
-PREFIXES: Tuple[str, ...] = tuple(_split_list(os.getenv("PREFIX")) or ["$"])
+PREFIXES: tuple[str, ...] = tuple(_split_list(os.getenv("PREFIX")) or ["$"])
 
-# Validate required values early
-_require(
-    [
-        ("TWITCH_CLIENT_ID", CLIENT_ID),
-        ("TWITCH_ACCESS_TOKEN", ACCESS_TOKEN),
-        ("TWITCH_BOT_ID", BOT_USER_ID),
-        ("LLM_BASE_URL", LLM_BASE_URL),
-        ("LLM_MODEL", LLM_MODEL),
-    ]
-)
+
+def require_settings() -> None:
+    """Exit with a clear message if a required setting is missing.
+
+    Called when the bot starts rather than on import, so the modules (and the
+    tests) can be imported without real Twitch or LLM settings.
+    """
+    _require(
+        [
+            ("TWITCH_CLIENT_ID", CLIENT_ID),
+            ("TWITCH_ACCESS_TOKEN", ACCESS_TOKEN),
+            ("TWITCH_BOT_ID", BOT_USER_ID),
+            ("LLM_BASE_URL", LLM_BASE_URL),
+            ("LLM_MODEL", LLM_MODEL),
+        ]
+    )
+
 
 # -------- shared, process-wide services --------
 

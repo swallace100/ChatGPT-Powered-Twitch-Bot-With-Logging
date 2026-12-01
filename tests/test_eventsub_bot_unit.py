@@ -1,6 +1,7 @@
 import pytest
 import responses
-from bot.eventsub_bot import EventSubChatBot, HELIX
+
+from bot.eventsub_bot import HELIX, EventSubChatBot
 
 
 @pytest.mark.asyncio
