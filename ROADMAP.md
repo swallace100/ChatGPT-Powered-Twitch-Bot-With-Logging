@@ -30,10 +30,11 @@ Planned work, roughly in order. Each phase is its own branch and pull request.
 - [x] Timed messages posted every N minutes, only while chat is active
 - [ ] Later: a mod command to reload these files without restarting
 
-## Phase 5 – `$recap`
+## ✅ Phase 5 – `$recap`
 
-- [ ] Summarize the last N minutes of the channel's chat log (default 15)
-- [ ] Separate, longer cooldown; option to limit it to mods
+- [x] Summarize the last N minutes of the channel's chat log (default 15, up to 120)
+- [x] Separate, longer cooldown (`RECAP_COOLDOWN_SECONDS`, `$cooldown recap`)
+- [x] `RECAP_MODE=off|on|mods` and `$recapmode` to limit it to mods
 
 ## Phase 6 – Moderation
 

@@ -84,6 +84,7 @@ class EventSubChatBot:
         self._stopping = False
         self._sub_ids: Dict[str, str] = {}  # login -> subscription id
         self._login_to_id: Dict[str, str] = {}  # login -> broadcaster user id
+        self.bot_login: str = ""  # the bot account's login, resolved at startup
 
     # ---------------- lifecycle ----------------
 
@@ -271,16 +272,23 @@ class EventSubChatBot:
     # ---------------- REST helpers & utilities ----------------
 
     def _resolve_logins_to_ids(self) -> None:
-        """Populate self._login_to_id from self.channel_logins via Helix /users."""
+        """Resolve channel logins to IDs (and the bot's own login) via Helix /users."""
         if not self.channel_logins:
             self._login_to_id = {}
             return
 
         params = [("login", login) for login in self.channel_logins]
+        params.append(("id", self.bot_user_id))
         r = self.auth.request("GET", f"{HELIX}/users", params=params, timeout=15)
         r.raise_for_status()
         data = r.json().get("data", [])
-        self._login_to_id = {u["login"].lower(): u["id"] for u in data}
+        wanted = {login.lower() for login in self.channel_logins}
+        self._login_to_id = {
+            u["login"].lower(): u["id"] for u in data if u["login"].lower() in wanted
+        }
+        for u in data:
+            if str(u["id"]) == self.bot_user_id:
+                self.bot_login = u["login"].lower()
 
         missing = [
             login for login in self.channel_logins if login not in self._login_to_id

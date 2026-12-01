@@ -19,6 +19,7 @@ from bot.bootstrap import (
     PREFIXES,
     RUN_WHEN_LIVE,
     timed_messenger,
+    recap_command,
 )
 from bot.eventsub_bot import EventSubChatBot
 from bot.handlers import fit_chat_message, handle_chat_message
@@ -87,6 +88,9 @@ def build_bot() -> EventSubChatBot:
     bot._command_bridge = _make_command_bridge(bot)
     # Count viewer messages so timed messages only post while chat is active.
     bot.chat_listeners.append(timed_messenger.record_chat)
+    # $recap labels the bot's own messages and leaves out its timed messages.
+    recap_command.bot_login_fn = lambda: bot.bot_login
+    recap_command.skip_bot_texts = timed_messenger.config.messages
     return bot
 
 
