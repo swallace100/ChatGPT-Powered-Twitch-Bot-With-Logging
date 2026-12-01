@@ -1,4 +1,5 @@
 # Core runtime deps for the Twitch Chat Bot
+aiohttp>=3.14.0
 openai>=2.1.0
 python-dotenv>=1.1.1
 requests>=2.7.0

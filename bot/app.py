@@ -12,17 +12,21 @@ from bot.bootstrap import (
     BOT_USER_ID,
     CLIENT_ID,
     CLIENT_SECRET,
+    DASHBOARD_PORT,
     ENV_PATH,
     INITIAL_CHANNELS,
     LOG_DIR,
     PREFIXES,
     REFRESH_TOKEN,
     RUN_WHEN_LIVE,
+    channel_state,
     moderator,
     recap_command,
     require_settings,
     timed_messenger,
 )
+from bot.channel_state import SETTINGS_PATH
+from bot.dashboard import Dashboard
 from bot.eventsub_bot import EventSubChatBot
 from bot.handlers import fit_chat_message, handle_chat_message
 from bot.moderation import badges_from_event
@@ -104,10 +108,30 @@ async def _run_bot(bot: EventSubChatBot) -> None:
         bot.send_message(broadcaster_id, BOT_USER_ID, fit_chat_message(message))
 
     timed = asyncio.create_task(timed_messenger.run(lambda: bot._login_to_id, send))
+    dashboard = await _start_dashboard(bot)
     try:
         await bot.start()
     finally:
         timed.cancel()
+        if dashboard is not None:
+            await dashboard.stop()
+
+
+async def _start_dashboard(bot: EventSubChatBot) -> Dashboard | None:
+    """Start the settings page if DASHBOARD_PORT is set; never stops the bot."""
+    if not DASHBOARD_PORT:
+        return None
+    dashboard = Dashboard(channel_state, lambda: bot.channel_logins, DASHBOARD_PORT)
+    try:
+        await dashboard.start()
+    except OSError as e:
+        print(
+            f"[dashboard] Couldn't start the settings page on port {DASHBOARD_PORT} "
+            f"({e}). Is another program using it? The bot runs without the page."
+        )
+        return None
+    print(f"[dashboard] Settings page (only from this computer): {dashboard.url}")
+    return dashboard
 
 
 async def _run_with_signals(coro: Awaitable[None]) -> None:
@@ -150,6 +174,8 @@ async def _run_with_signals(coro: Awaitable[None]) -> None:
 def run() -> None:
     """Entry point used by main.py."""
     require_settings()
+    # Load settings changed earlier (from chat or the settings page) and save new ones.
+    channel_state.use_save_file(SETTINGS_PATH)
     bot = build_bot()
 
     # Sanity check: ensure start is async

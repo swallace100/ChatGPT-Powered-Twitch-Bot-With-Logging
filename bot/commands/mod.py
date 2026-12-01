@@ -2,7 +2,7 @@
 
 Only moderators and the broadcaster can run these; viewers are ignored. They
 work even while the bot is paused or on cooldown. Changes apply to the channel
-they were typed in and last until the bot restarts.
+they were typed in and are saved, so they still apply after a restart.
 """
 
 from __future__ import annotations
@@ -53,10 +53,10 @@ class ModCommands:
         s = self.state.settings(ctx.channel_login)
         choice = arg.strip().lower()
         if choice in _ON:
-            s.enabled = True
+            self.state.update(ctx.channel_login, {"enabled": True})
             return "✅ Bot resumed."
         if choice in _OFF:
-            s.enabled = False
+            self.state.update(ctx.channel_login, {"enabled": False})
             return f"💤 Bot paused. Mods can use {self.prefix}bot on to resume."
         status = "on" if s.enabled else "paused"
         return f"🤖 Bot is {status}. Use {self.prefix}bot on|off."
@@ -84,12 +84,12 @@ class ModCommands:
             return f"⏱️ Pick a value from 0 to {MAX_COOLDOWN_SECONDS} seconds."
 
         if kind == "user":
-            s.user_cooldown_seconds = seconds
+            self.state.update(ctx.channel_login, {"user_cooldown_seconds": seconds})
             return f"⏱️ Per-viewer cooldown set to {_fmt_seconds(seconds)}."
         if kind == "recap":
-            s.recap_cooldown_seconds = seconds
+            self.state.update(ctx.channel_login, {"recap_cooldown_seconds": seconds})
             return f"⏱️ Recap cooldown set to {_fmt_seconds(seconds)}."
-        s.cooldown_seconds = seconds
+        self.state.update(ctx.channel_login, {"cooldown_seconds": seconds})
         return f"⏱️ Channel cooldown set to {_fmt_seconds(seconds)}."
 
     async def images(self, ctx: CommandContext, arg: str) -> str | None:
@@ -97,7 +97,7 @@ class ModCommands:
         s = self.state.settings(ctx.channel_login)
         choice = arg.strip().lower()
         if choice in ACCESS_MODES:
-            s.images_mode = choice
+            self.state.update(ctx.channel_login, {"images_mode": choice})
             return f"🖼️ Images {_WHO[choice]}."
         return f"🖼️ Images are {s.images_mode}. " f"Use {self.prefix}images off|on|mods."
 
@@ -106,7 +106,7 @@ class ModCommands:
         s = self.state.settings(ctx.channel_login)
         choice = arg.strip().lower()
         if choice in ACCESS_MODES:
-            s.recap_mode = choice
+            self.state.update(ctx.channel_login, {"recap_mode": choice})
             return f"📝 Recaps {_WHO[choice]}."
         return f"📝 Recaps are {s.recap_mode}. Use {self.prefix}recapmode off|on|mods."
 
@@ -115,7 +115,7 @@ class ModCommands:
         s = self.state.settings(ctx.channel_login)
         choice = arg.strip().lower()
         if choice in MODERATION_MODES:
-            s.moderation_mode = choice
+            self.state.update(ctx.channel_login, {"moderation_mode": choice})
             what = {
                 "off": "turned off",
                 "flag": "flagging only (logged, nothing removed)",
