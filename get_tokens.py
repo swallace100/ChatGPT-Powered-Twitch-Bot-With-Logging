@@ -39,6 +39,7 @@ DEFAULT_KEYS: Dict[str, str] = {
     "LLM_BASE_URL": "",
     "LLM_MODEL": "",
     "IMAGES_ENABLED": "",
+    "RUN_WHEN_LIVE": "true",
     "TWITCH_ACCESS_TOKEN": "",
     "TWITCH_REFRESH_TOKEN": "",
     "TWITCH_CLIENT_ID": "",

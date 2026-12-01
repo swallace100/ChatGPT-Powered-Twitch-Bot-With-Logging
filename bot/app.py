@@ -14,6 +14,7 @@ from bot.bootstrap import (
     INITIAL_CHANNELS,
     LOG_DIR,
     PREFIXES,
+    RUN_WHEN_LIVE,
 )
 from bot.eventsub_bot import EventSubChatBot
 from bot.handlers import handle_chat_message
@@ -68,7 +69,7 @@ def build_bot() -> EventSubChatBot:
         log_directory=LOG_DIR or "logs",
         active=True,
         prefixes=PREFIXES or ("$",),
-        suppress_when_live=True,
+        suppress_when_live=not RUN_WHEN_LIVE,
     )
 
     # Attach the command bridge the WS handler will call.

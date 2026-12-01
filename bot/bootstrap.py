@@ -15,6 +15,7 @@ __all__ = [
     "LLM_API_KEY",
     "LLM_BASE_URL",
     "LLM_MODEL",
+    "RUN_WHEN_LIVE",
     "CLIENT_ID",
     "ACCESS_TOKEN",
     "BOT_USER_ID",
@@ -48,9 +49,14 @@ def _require(keys: list[tuple[str, str]]) -> None:
         )
 
 
-def _parse_bool(val: str | None) -> bool:
-    """Parse a true/false env value; anything unset or unrecognized is False."""
-    return (val or "").strip().lower() in {"1", "true", "yes", "on"}
+def _parse_bool(val: str | None, default: bool = False) -> bool:
+    """Parse a true/false env value; return `default` when unset or unrecognized."""
+    v = (val or "").strip().lower()
+    if v in {"1", "true", "yes", "on"}:
+        return True
+    if v in {"0", "false", "no", "off"}:
+        return False
+    return default
 
 
 def _load_env(env_path: str | os.PathLike = ENV_PATH) -> None:
@@ -78,6 +84,8 @@ ACCESS_TOKEN: str = os.getenv("TWITCH_ACCESS_TOKEN", "") or ""
 BOT_USER_ID: str = os.getenv("TWITCH_BOT_ID", "") or ""  # numeric string
 INITIAL_CHANNELS: Tuple[str, ...] = tuple(_split_list(os.getenv("INITIAL_CHANNELS")))
 LOG_DIR: str = os.getenv("LOG_DIRECTORY", "logs")
+# Respond to commands while the channel is live (default: yes).
+RUN_WHEN_LIVE: bool = _parse_bool(os.getenv("RUN_WHEN_LIVE"), default=True)
 PREFIXES: Tuple[str, ...] = tuple(_split_list(os.getenv("PREFIX")) or ["$"])
 
 # Validate required values early
