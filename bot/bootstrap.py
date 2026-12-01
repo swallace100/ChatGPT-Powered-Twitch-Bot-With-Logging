@@ -32,6 +32,8 @@ __all__ = [
     "LLM_MODEL",
     "RUN_WHEN_LIVE",
     "DASHBOARD_PORT",
+    "DASHBOARD_TOKEN",
+    "DASHBOARD_LAN",
     "CLIENT_ID",
     "ACCESS_TOKEN",
     "REFRESH_TOKEN",
@@ -115,6 +117,22 @@ def _parse_port(val: str | None) -> int:
     return port
 
 
+MIN_DASHBOARD_TOKEN_LENGTH = 16
+
+
+def _parse_dashboard_token(val: str | None) -> str:
+    """Return DASHBOARD_TOKEN if it's long enough to be hard to guess, else ""."""
+    v = (val or "").strip()
+    if v and len(v) < MIN_DASHBOARD_TOKEN_LENGTH:
+        print(
+            f"bootstrap: WARNING: DASHBOARD_TOKEN is shorter than "
+            f"{MIN_DASHBOARD_TOKEN_LENGTH} characters, so it's ignored and a new "
+            "key is made on each start."
+        )
+        return ""
+    return v
+
+
 def _parse_images_mode(val: str | None) -> str:
     """Parse IMAGES_MODE (off, on, mods); anything else means off."""
     return _parse_access_mode(val, default="off")
@@ -166,6 +184,11 @@ RUN_WHEN_LIVE: bool = _parse_bool(os.getenv("RUN_WHEN_LIVE"), default=True)
 PREFIXES: tuple[str, ...] = tuple(_split_list(os.getenv("PREFIX")) or ["$"])
 # Port for the settings page on this computer; 0 (or blank) turns it off.
 DASHBOARD_PORT: int = _parse_port(os.getenv("DASHBOARD_PORT"))
+# Fixed secret key for the page's link, so a bookmark keeps working; blank = new
+# key on each start.
+DASHBOARD_TOKEN: str = _parse_dashboard_token(os.getenv("DASHBOARD_TOKEN"))
+# Let other devices on the network open the page (the link is still required).
+DASHBOARD_LAN: bool = _parse_bool(os.getenv("DASHBOARD_LAN"), default=False)
 
 
 def require_settings() -> None:

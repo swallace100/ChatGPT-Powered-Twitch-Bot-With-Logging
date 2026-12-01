@@ -5,16 +5,20 @@ import contextlib
 import datetime
 import json
 import pathlib
+import re
 import time
 from collections.abc import Callable
 from typing import Any
 
 import websockets
+from dotenv import set_key
 
 from bot.twitch_auth import TwitchAuth
 
 HELIX = "https://api.twitch.tv/helix"
 WS_URL = "wss://eventsub.wss.twitch.tv/ws"
+# Twitch logins: letters, digits or underscores, up to 25 characters.
+CHANNEL_NAME = re.compile(r"^[a-z0-9_]{1,25}$")
 
 # Reconnect backoff after a failed connection: 1s, 2s, 4s, … up to 60s.
 RECONNECT_MIN_SECONDS = 1.0
@@ -343,6 +347,99 @@ class EventSubChatBot:
         sub_id = data["data"][0]["id"]
         self._sub_ids[login] = sub_id
         print(f"✅ Subscribed to #{login} ({bid})")
+
+    # ---------------- joining and leaving channels while running ----------------
+
+    async def add_channel(self, login: str) -> str:
+        """Join a channel now and add it to INITIAL_CHANNELS in the env file.
+
+        Returns:
+            A short message saying what happened (for the settings page).
+
+        Raises:
+            ValueError: with a message for the person, if the channel can't be added.
+        """
+        login = login.strip().lstrip("#").lower()
+        if not CHANNEL_NAME.match(login):
+            raise ValueError(
+                "Twitch names are letters, numbers or underscores, up to 25 characters."
+            )
+        if login in self.channel_logins:
+            raise ValueError(f"The bot is already in #{login}.")
+
+        r = await asyncio.to_thread(
+            self.auth.request,
+            "GET",
+            f"{HELIX}/users",
+            params={"login": login},
+            timeout=15,
+        )
+        r.raise_for_status()
+        users = r.json().get("data", [])
+        if not users:
+            raise ValueError(f"There's no Twitch channel named {login}.")
+
+        self._login_to_id[login] = users[0]["id"]
+        if self._session_ready:
+            try:
+                await asyncio.to_thread(self._subscribe_chat_for, login)
+            except Exception as e:
+                del self._login_to_id[login]
+                raise ValueError(
+                    f"Twitch wouldn't let the bot read #{login}: {e}"
+                ) from None
+        # (If the bot is reconnecting, the next connection subscribes to it.)
+        self.channel_logins.append(login)
+        return self._save_channels(f"Joined #{login}.")
+
+    async def remove_channel(self, login: str) -> str:
+        """Leave a channel now and remove it from INITIAL_CHANNELS in the env file.
+
+        The channel's chat logs and saved settings are kept.
+
+        Raises:
+            ValueError: if the bot isn't in the channel, or it's the last one.
+        """
+        login = login.strip().lstrip("#").lower()
+        if login not in self.channel_logins:
+            raise ValueError(f"The bot isn't in #{login}.")
+        if len(self.channel_logins) == 1:
+            raise ValueError("The bot needs at least one channel.")
+
+        sub_id = self._sub_ids.pop(login, None)
+        if sub_id:
+            try:
+                await asyncio.to_thread(
+                    self.auth.request,
+                    "DELETE",
+                    f"{HELIX}/eventsub/subscriptions",
+                    params={"id": sub_id},
+                    timeout=15,
+                )
+            except Exception as e:
+                # The subscription ends with this connection anyway.
+                print(f"[channels] Couldn't unsubscribe from #{login}: {e!r}")
+        self.channel_logins.remove(login)
+        self._login_to_id.pop(login, None)
+        print(f"[channels] Left #{login}")
+        return self._save_channels(f"Left #{login}.")
+
+    def _save_channels(self, done: str) -> str:
+        """Write the channel list to INITIAL_CHANNELS; return `done` plus any caveat."""
+        path = self.auth.env_path
+        if path is None or not path.exists():
+            return f"{done} Add it to INITIAL_CHANNELS to keep it after a restart."
+        try:
+            set_key(
+                str(path),
+                "INITIAL_CHANNELS",
+                ",".join(self.channel_logins),
+                quote_mode="never",
+            )
+        except OSError as e:
+            print(f"[channels] Couldn't save INITIAL_CHANNELS to {path}: {e}")
+            return f"{done} It couldn't be saved to {path.name}, so update INITIAL_CHANNELS there."
+        return done
 
     def _log_message(self, channel: str, user: str, text: str) -> None:
         """Append a chat line to logs/<channel>/<YYYY-MM-DD>/<YYYY-MM-DD>.txt."""

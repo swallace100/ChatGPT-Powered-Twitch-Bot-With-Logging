@@ -50,6 +50,14 @@ Planned work, roughly in order. Each phase is its own branch and pull request.
 - [x] Localhost only, with a secret link printed at startup
 - [x] Later: edit the personality, text commands, timed messages and moderation rules on the page, and reload them without restarting
 
+## ✅ Phase 8 – Settings page improvements
+
+- [x] A Customization form doesn't overwrite a file that changed after the page loaded it; it shows a notice and offers the new version
+- [x] Add and remove channels on the page (saved to `INITIAL_CHANNELS`)
+- [x] `DASHBOARD_TOKEN` for a link that stays the same across restarts
+- [x] `DASHBOARD_LAN` to open the page from other devices on the network (opt-in, link still required)
+- [x] Browser tests for the page in CI, and a `CHANGELOG.md`
+
 ## ✅ Cleanup
 
 - [x] Remove unused modules: `bot/config.py`, `bot/twitch_api.py`, `bot/services/logger.py`

@@ -12,7 +12,9 @@ from bot.bootstrap import (
     BOT_USER_ID,
     CLIENT_ID,
     CLIENT_SECRET,
+    DASHBOARD_LAN,
     DASHBOARD_PORT,
+    DASHBOARD_TOKEN,
     ENV_PATH,
     INITIAL_CHANNELS,
     LOG_DIR,
@@ -126,7 +128,10 @@ async def _start_dashboard(bot: EventSubChatBot) -> Dashboard | None:
         channel_state,
         lambda: bot.channel_logins,
         DASHBOARD_PORT,
+        token=DASHBOARD_TOKEN or None,
         customizations=customizations,
+        manager=bot,
+        lan=DASHBOARD_LAN,
     )
     try:
         await dashboard.start()
@@ -136,7 +141,17 @@ async def _start_dashboard(bot: EventSubChatBot) -> Dashboard | None:
             f"({e}). Is another program using it? The bot runs without the page."
         )
         return None
-    print(f"[dashboard] Settings page (only from this computer): {dashboard.url}")
+    if not DASHBOARD_LAN:
+        print(f"[dashboard] Settings page (only from this computer): {dashboard.url}")
+        return dashboard
+    print(f"[dashboard] Settings page on this computer: {dashboard.url}")
+    for url in dashboard.lan_urls():
+        print(f"[dashboard] From other devices on your network: {url}")
+    print(
+        "[dashboard] DASHBOARD_LAN is on: anyone on your network with the link can "
+        "change settings, and the connection isn't encrypted. Only use it on a "
+        "network you trust."
+    )
     return dashboard
 
 
