@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bot settings</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="page-header">
+    <h1>Bot settings</h1>
+    <p class="lede">Changes apply right away and are saved, so they still apply after a restart. Mods can change the same settings from chat.</p>
+  </header>
+
+  <div id="banner" class="banner" role="alert" hidden></div>
+
+  <main id="channels" aria-live="polite">
+    <p class="muted">Loading…</p>
+  </main>
+
+  <template id="channel-template">
+    <section class="card">
+      <div class="card-head">
+        <h2><span class="hash">#</span><span data-name></span></h2>
+        <span class="pill" data-status></span>
+        <span class="spacer"></span>
+        <span class="save-state" data-save-state aria-live="polite"></span>
+        <button type="button" class="link-button" data-reset>Reset to defaults</button>
+      </div>
+
+      <div class="row" data-setting="enabled">
+        <div class="label">
+          <span class="name">Bot</span>
+          <span class="hint">When paused, chat is still logged and mod commands still work.</span>
+        </div>
+        <div class="control">
+          <label class="switch">
+            <input type="checkbox" data-input>
+            <span class="track" aria-hidden="true"></span>
+            <span class="switch-label">Answer commands</span>
+          </label>
+          <span class="default" data-default></span>
+        </div>
+      </div>
+
+      <h3>Cooldowns</h3>
+      <div class="row" data-setting="cooldown_seconds">
+        <div class="label">
+          <span class="name">Channel</span>
+          <span class="hint">After the bot replies, how long before anyone can use another command.</span>
+        </div>
+        <div class="control">
+          <span class="number"><input type="number" min="0" step="1" inputmode="decimal" data-input><span class="unit">sec</span></span>
+          <span class="default" data-default></span>
+        </div>
+      </div>
+      <div class="row" data-setting="user_cooldown_seconds">
+        <div class="label">
+          <span class="name">Per viewer</span>
+          <span class="hint">How long before the same viewer can use a command again.</span>
+        </div>
+        <div class="control">
+          <span class="number"><input type="number" min="0" step="1" inputmode="decimal" data-input><span class="unit">sec</span></span>
+          <span class="default" data-default></span>
+        </div>
+      </div>
+      <div class="row" data-setting="recap_cooldown_seconds">
+        <div class="label">
+          <span class="name">Recaps</span>
+          <span class="hint">Time between recaps. Each one is a larger AI request.</span>
+        </div>
+        <div class="control">
+          <span class="number"><input type="number" min="0" step="1" inputmode="decimal" data-input><span class="unit">sec</span></span>
+          <span class="default" data-default></span>
+        </div>
+      </div>
+
+      <h3>Who can use</h3>
+      <div class="row" data-setting="images_mode">
+        <div class="label">
+          <span class="name">Images</span>
+          <span class="hint">Only turn on if your LLM server can make images.</span>
+        </div>
+        <div class="control">
+          <div class="segmented" role="radiogroup" aria-label="Images" data-choices="access"></div>
+          <span class="default" data-default></span>
+        </div>
+      </div>
+      <div class="row" data-setting="recap_mode">
+        <div class="label">
+          <span class="name">Recaps</span>
+          <span class="hint">An AI summary of recent chat for people who just arrived.</span>
+        </div>
+        <div class="control">
+          <div class="segmented" role="radiogroup" aria-label="Recaps" data-choices="access"></div>
+          <span class="default" data-default></span>
+        </div>
+      </div>
+
+      <h3>Auto-moderation</h3>
+      <div class="row" data-setting="moderation_mode">
+        <div class="label">
+          <span class="name">Mode</span>
+          <span class="hint" data-moderation-hint></span>
+        </div>
+        <div class="control">
+          <div class="segmented" role="radiogroup" aria-label="Auto-moderation" data-choices="moderation"></div>
+          <span class="default" data-default></span>
+        </div>
+      </div>
+    </section>
+  </template>
+</body>
+</html>

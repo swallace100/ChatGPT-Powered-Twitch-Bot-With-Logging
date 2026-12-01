@@ -32,6 +32,7 @@ This bot keeps **Twitch chats lively**, live or offline, by telling jokes, shari
   | `$image <desc>` | AI-generated images (off, on, or mods/VIPs only) |
   | `$recap [minutes]` | AI summary of recent chat for people who just arrived |
 - **Mod controls**: pause the bot, change cooldowns, and control who can use images and recaps from chat
+- **Settings page**: change the same settings in your browser instead of typing commands, saved across restarts
 - **Auto-moderation** (off by default): flag or remove links, spam, caps and blocked words
 - **Make it yours**: give the bot a personality, add text commands like `$discord`, and post timed messages while chat is active
 - **Structured chat logging** to `logs/<channel>/<date>/`
@@ -58,7 +59,9 @@ bot/
     llm_service.py     # Text + image generation via any compatible LLM server
   handlers.py          # Message dispatch bridge
   twitch_auth.py       # Token validation, refresh and authenticated Helix requests
-  channel_state.py     # Per-channel settings and cooldowns
+  channel_state.py     # Per-channel settings (checked and saved) and cooldowns
+  dashboard.py         # Settings page server (localhost only)
+  static/              # The settings page: index.html, app.js, style.css
   customization.py     # Loads personality, custom commands and timed messages
   timed_messages.py    # Posts timed messages while chat is active
   moderation.py        # Rule-based auto-moderation (flag, delete, timeout)
@@ -132,6 +135,7 @@ Bot behavior settings:
 | `RECAP_MINUTES` | `15` | Minutes of chat `$recap` summarizes when no number is given (max 120). |
 | `RECAP_COOLDOWN_SECONDS` | `300` | Time between recaps in a channel. |
 | `MODERATION_MODE` | `off` | Auto-moderation: `off`, `flag` (log only) or `on` (delete or time out). See [Auto-moderation](#-auto-moderation). |
+| `DASHBOARD_PORT` | blank (off) | Port for the [settings page](#%EF%B8%8F-settings-page), e.g. `8080`. |
 
 Then run the helper to obtain a valid Twitch access token:
 
@@ -215,7 +219,29 @@ Moderators and the broadcaster can control the bot from chat. Viewers and VIPs c
 | `$images off\|on\|mods` | Change who can use `$image`. |
 | `$modhelp` | List the mod commands. |
 
-Changes apply only to the channel they're typed in and last until the bot restarts; the env file sets the starting values.
+Changes apply only to the channel they're typed in, and are saved so they still apply after a restart. You can also make them on the [settings page](#%EF%B8%8F-settings-page).
+
+### 🎛️ Settings page
+
+The person running the bot can change the same settings as the mod commands in a browser instead of typing them in chat. Set a port in `appSettings.env`:
+
+```env
+DASHBOARD_PORT=8080
+```
+
+When the bot starts, it prints a link:
+
+```text
+[dashboard] Settings page (only from this computer): http://localhost:8080/?token=...
+```
+
+Open it to see a card for each channel in `INITIAL_CHANNELS`, with the bot on/off switch, the three cooldowns, who can use images and recaps, and the auto-moderation mode. Each change saves as soon as you make it, and the card shows which settings differ from your env file. **Reset to defaults** puts a channel back on the env values. The page picks up changes mods make in chat every few seconds.
+
+- **Only from this computer.** The page listens on `127.0.0.1`, so other devices on your network can't open it.
+- **The link is the key.** It contains a secret that changes every time the bot starts. Anyone without the current link gets "use the link the bot printed". After a restart, open the new link.
+- If the port is taken, the bot prints a warning and runs without the page.
+
+**Where changes are saved.** Changes from the page and from mod commands are written to `resources/channel_settings.json` (git-ignored) and loaded on the next start. Only settings that differ from `appSettings.env` are saved, so anything you haven't changed still follows the env file. To start over, use **Reset to defaults** or delete the file.
 
 ### 🚨 Auto-moderation
 

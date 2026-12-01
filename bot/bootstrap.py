@@ -35,6 +35,7 @@ __all__ = [
     "LLM_BASE_URL",
     "LLM_MODEL",
     "RUN_WHEN_LIVE",
+    "DASHBOARD_PORT",
     "CLIENT_ID",
     "ACCESS_TOKEN",
     "REFRESH_TOKEN",
@@ -100,6 +101,23 @@ def _parse_access_mode(val: str | None, default: str = "off") -> str:
     return v if v in ACCESS_MODES else default
 
 
+def _parse_port(val: str | None) -> int:
+    """Parse a port number (1-65535). Blank or 0 means off (0)."""
+    v = (val or "").strip()
+    if not v:
+        return 0
+    try:
+        port = int(v)
+    except ValueError:
+        port = -1
+    if not 0 <= port <= 65535:
+        print(
+            f"bootstrap: WARNING: DASHBOARD_PORT={v!r} isn't a port number; page is off."
+        )
+        return 0
+    return port
+
+
 def _parse_images_mode(val: str | None) -> str:
     """Parse IMAGES_MODE (off, on, mods); anything else means off."""
     return _parse_access_mode(val, default="off")
@@ -149,6 +167,8 @@ LOG_DIR: str = os.getenv("LOG_DIRECTORY", "logs")
 # Respond to commands while the channel is live (default: yes).
 RUN_WHEN_LIVE: bool = _parse_bool(os.getenv("RUN_WHEN_LIVE"), default=True)
 PREFIXES: tuple[str, ...] = tuple(_split_list(os.getenv("PREFIX")) or ["$"])
+# Port for the settings page on this computer; 0 (or blank) turns it off.
+DASHBOARD_PORT: int = _parse_port(os.getenv("DASHBOARD_PORT"))
 
 
 def require_settings() -> None:

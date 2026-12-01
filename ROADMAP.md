@@ -43,6 +43,13 @@ Planned work, roughly in order. Each phase is its own branch and pull request.
 - [x] `flag`: log to `logs/<channel>/moderation.txt` and the console; optional chat notice for mods (`flag_notice`, off by default)
 - [x] `on`: delete the message or time the user out (needs the bot to be a mod; `get_tokens.py` now requests the moderator scopes)
 
+## ✅ Phase 7 – Settings page
+
+- [x] Save changed channel settings to `resources/channel_settings.json` and load them on start (only values that differ from the env file); mod commands are saved too
+- [x] Settings page at `http://localhost:<DASHBOARD_PORT>` with the same settings as the mod commands, saved as you change them, plus reset to defaults
+- [x] Localhost only, with a secret link printed at startup
+- [ ] Later: edit the personality, text commands, timed messages and moderation rules on the page, and reload them without restarting
+
 ## ✅ Cleanup
 
 - [x] Remove unused modules: `bot/config.py`, `bot/twitch_api.py`, `bot/services/logger.py`

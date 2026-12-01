@@ -212,3 +212,7 @@ resources/personality.txt
 resources/commands.json
 resources/timed_messages.json
 resources/moderation.json
+
+# Settings changed from chat or the settings page
+resources/channel_settings.json
+resources/channel_settings.json.tmp
