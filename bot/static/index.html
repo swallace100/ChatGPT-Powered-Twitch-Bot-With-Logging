@@ -25,6 +25,15 @@
       <div id="channels" aria-live="polite">
         <p class="muted">Loading…</p>
       </div>
+      <form id="add-channel" class="add-channel" hidden>
+        <label class="name" for="add-channel-name">Add a channel</label>
+        <div class="add-channel-row">
+          <span class="command-name"><span class="prefix">#</span><input id="add-channel-name" name="name" autocomplete="off" placeholder="channelname" maxlength="26"></span>
+          <button type="submit" class="button">Join</button>
+          <span class="save-state" data-save-state aria-live="polite"></span>
+        </div>
+        <span class="hint">The bot joins right away, and the channel is added to INITIAL_CHANNELS in appSettings.env.</span>
+      </form>
     </section>
 
     <section id="customization" hidden>
@@ -182,6 +191,7 @@
         <span class="spacer"></span>
         <span class="save-state" data-save-state aria-live="polite"></span>
         <button type="button" class="link-button" data-reset>Reset to defaults</button>
+        <button type="button" class="link-button danger" data-remove-channel hidden>Remove</button>
       </div>
 
       <div class="row" data-setting="enabled">

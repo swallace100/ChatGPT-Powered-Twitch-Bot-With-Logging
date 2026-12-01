@@ -25,12 +25,15 @@ function showBanner(text) {
   $banner.hidden = !text;
 }
 
-async function api(method, path, body) {
+async function api(method, path, body, extraHeaders = {}) {
   let res;
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      headers: {
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...extraHeaders,
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: "same-origin",
     });
@@ -46,7 +49,11 @@ async function api(method, path, body) {
     throw new Error("signed out");
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status}).`);
+  if (!res.ok) {
+    const err = new Error(data.error || `Request failed (${res.status}).`);
+    err.status = res.status;
+    throw err;
+  }
   showBanner("");
   return data;
 }
@@ -92,6 +99,9 @@ function buildCard(channel) {
   }
 
   card.querySelector("[data-reset]").addEventListener("click", () => onReset(card));
+  card
+    .querySelector("[data-remove-channel]")
+    .addEventListener("click", () => onRemoveChannel(card));
   return card;
 }
 
@@ -195,6 +205,8 @@ async function refresh() {
   }
   options = data.options;
   defaults = data.defaults;
+  canManageChannels = data.can_manage_channels;
+  $addChannel.hidden = !canManageChannels;
 
   if (data.channels.length === 0) {
     $channels.replaceChildren();
@@ -206,26 +218,87 @@ async function refresh() {
     return;
   }
 
+  // Add and remove cards without rebuilding the others, so nothing you're
+  // typing in is lost when a channel is added or removed.
   const names = data.channels.map((c) => c.name);
   if (names.join() !== [...cards.keys()].join()) {
-    cards.clear();
-    $channels.replaceChildren();
+    for (const [name, card] of [...cards]) {
+      if (!names.includes(name)) {
+        card.remove();
+        cards.delete(name);
+      }
+    }
+    $channels.querySelector(":scope > p")?.remove();
     for (const name of names) {
-      const card = buildCard(name);
-      cards.set(name, card);
-      $channels.append(card);
+      const card = cards.get(name) || buildCard(name);
+      cards.delete(name);
+      cards.set(name, card); // keep the map in the bot's order
+      $channels.append(card); // moves an existing card to its place
     }
   }
-  for (const channel of data.channels) fillCard(cards.get(channel.name), channel);
+  for (const channel of data.channels) {
+    const card = cards.get(channel.name);
+    card.querySelector("[data-remove-channel]").hidden = !canManageChannels || names.length < 2;
+    fillCard(card, channel);
+  }
+}
+
+// ---- joining and leaving channels ----
+
+let canManageChannels = false;
+const $addChannel = document.getElementById("add-channel");
+const $addChannelState = $addChannel.querySelector("[data-save-state]");
+
+$addChannel.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = $addChannel.elements.name;
+  const name = input.value.trim().replace(/^#/, "");
+  if (!name) return;
+  const button = $addChannel.querySelector("button");
+  button.disabled = true;
+  setSaveState($addChannel, `Joining #${name}…`);
+  try {
+    const data = await api("POST", "/api/channels", { name });
+    input.value = "";
+    setSaveState($addChannel, data.message);
+    await refresh();
+  } catch (err) {
+    setSaveState($addChannel, err.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+$addChannel.addEventListener("input", () => {
+  if ($addChannelState.classList.contains("error")) setSaveState($addChannel, "");
+});
+
+async function onRemoveChannel(card) {
+  const channel = card.dataset.channel;
+  const question =
+    `Make the bot leave #${channel}? It's also removed from INITIAL_CHANNELS. ` +
+    "Its chat logs and saved settings are kept, so adding it again brings them back.";
+  if (!confirm(question)) return;
+  setSaveState(card, "Leaving…");
+  try {
+    const data = await api("DELETE", `/api/channels/${encodeURIComponent(channel)}`, {});
+    setSaveState($addChannel, data.message);
+    await refresh();
+  } catch (err) {
+    setSaveState(card, err.message, true);
+  }
 }
 
 refresh();
-// Pick up changes mods make from chat.
+// Pick up changes mods make from chat, and changes to the customization files.
 setInterval(() => {
-  if (document.visibilityState === "visible") refresh();
+  if (document.visibilityState !== "visible") return;
+  refresh();
+  refreshCustomization();
 }, REFRESH_MS);
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") refresh();
+  if (document.visibilityState !== "visible") return;
+  refresh();
+  refreshCustomization();
 });
 
 // ======================= customization files =======================
@@ -239,6 +312,26 @@ for (const form of $customization.querySelectorAll("form[data-kind]")) {
   forms[form.dataset.kind] = form;
 }
 const savedState = {}; // kind -> JSON of what's saved, to tell when a form has changes
+const savedVersion = {}; // kind -> the bot's version of what the form was filled with
+
+// A notice in each form for when the bot's copy changes while you have unsaved edits.
+for (const form of Object.values(forms)) {
+  const notice = document.createElement("div");
+  notice.className = "stale";
+  notice.hidden = true;
+  notice.setAttribute("role", "status");
+  const text = document.createElement("span");
+  text.textContent =
+    "This was changed since you opened it ($reload, another tab, or a hand edit that was reloaded), " +
+    "so your edits can't be saved over it. Load the new version, then make your edit again.";
+  const load = document.createElement("button");
+  load.type = "button";
+  load.className = "link-button";
+  load.textContent = "Load the new version";
+  load.addEventListener("click", () => loadLatest(form.dataset.kind));
+  notice.append(text, load);
+  form.querySelector(".card-head").after(notice);
+}
 let maxPersonality = 2000;
 let currentPrefix = "$";
 
@@ -349,16 +442,46 @@ const fillers = {
   },
 };
 
-function fillForm(kind, value) {
+function fillForm(kind, value, version) {
   fillers[kind](forms[kind], value);
   savedState[kind] = JSON.stringify(readers[kind](forms[kind]));
+  savedVersion[kind] = version;
+  forms[kind].querySelector(".stale").hidden = true;
   updateDirty(forms[kind]);
 }
 
 function fillAll(data) {
   currentPrefix = data.prefix || "$";
   for (const el of document.querySelectorAll("[data-prefix]")) el.textContent = currentPrefix;
-  for (const kind of Object.keys(forms)) fillForm(kind, data[kind]);
+  for (const kind of Object.keys(forms)) fillForm(kind, data[kind], data.versions[kind]);
+}
+
+// Check whether the bot's copy changed since each form was filled. A form with
+// no unsaved edits just updates; one with edits shows the notice instead.
+async function refreshCustomization() {
+  if ($customization.hidden) return;
+  let data;
+  try {
+    data = await api("GET", "/api/customization");
+  } catch {
+    return;
+  }
+  if (!data.available) return;
+  for (const kind of Object.keys(forms)) {
+    if (data.versions[kind] === savedVersion[kind]) continue;
+    if (isDirty(kind)) forms[kind].querySelector(".stale").hidden = false;
+    else fillForm(kind, data[kind], data.versions[kind]);
+  }
+}
+
+async function loadLatest(kind) {
+  try {
+    const data = await api("GET", "/api/customization");
+    fillForm(kind, data[kind], data.versions[kind]);
+    setSaveState(forms[kind], "Loaded the new version");
+  } catch (err) {
+    setSaveState(forms[kind], err.message, true);
+  }
 }
 
 function isDirty(kind) {
@@ -392,11 +515,15 @@ async function saveForm(form) {
   }
   setSaveState(form, "Saving…");
   try {
-    const data = await api("PUT", `/api/customization/${kind}`, body);
+    // If-Match: the bot refuses the save if its copy changed since we loaded it.
+    const data = await api("PUT", `/api/customization/${kind}`, body, {
+      "If-Match": savedVersion[kind],
+    });
     // Refill only this form, so unsaved changes in the others are kept.
-    fillForm(kind, data[kind]);
+    fillForm(kind, data[kind], data.versions[kind]);
     setSaveState(form, "Saved");
   } catch (err) {
+    if (err.status === 409) form.querySelector(".stale").hidden = false;
     setSaveState(form, err.message, true);
   }
 }

@@ -7,20 +7,26 @@ are saved.
 
 The page also edits the customization files (personality, text commands, timed
 messages and moderation rules) through `Customizations`, which checks, saves and
-applies them without a restart.
+applies them without a restart. It can also join and leave channels.
 
-Security: the server only listens on this computer (127.0.0.1). Each start makes
-a new secret key, and the bot prints a link containing it. Opening that link
-stores the key in a cookie; every other request without it gets a 401.
+Security: by default the server only listens on this computer (127.0.0.1). The
+bot prints a link containing a secret key (new on each start unless
+DASHBOARD_TOKEN sets one). Opening that link stores the key in a cookie; every
+other request without it gets a 401. DASHBOARD_LAN opens the page to other
+devices on the network; the key is still required.
 """
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import json
 import secrets
+import socket
 from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from aiohttp import web
 
@@ -57,9 +63,36 @@ _SECURITY_HEADERS = {
 _NO_ACCESS_PAGE = (
     "<!DOCTYPE html><meta charset='utf-8'><title>Bot settings</title>"
     "<p style='font-family:system-ui;margin:2rem'>To open the settings page, use the "
-    "link the bot printed in its console when it started. The link changes each "
-    "time the bot starts.</p>"
+    "link the bot printed in its console when it started. Unless DASHBOARD_TOKEN is "
+    "set, the link changes each time the bot starts.</p>"
 )
+
+
+class ChannelManager(Protocol):
+    """Joins and leaves channels (the EventSub bot). Errors are ValueErrors."""
+
+    async def add_channel(self, login: str) -> str: ...
+
+    async def remove_channel(self, login: str) -> str: ...
+
+
+def lan_addresses() -> list[str]:
+    """This computer's address on the local network, if it has one."""
+    with contextlib.suppress(OSError):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            # Connecting a UDP socket sends nothing; it just picks the interface
+            # that would be used, which tells us our own address.
+            s.connect(("10.255.255.255", 1))
+            address = s.getsockname()[0]
+            if not address.startswith("127."):
+                return [address]
+    return []
+
+
+def version_of(value: Any) -> str:
+    """A short fingerprint of `value`, to notice when it has changed."""
+    data = json.dumps(value, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(data).hexdigest()[:16]
 
 
 class Dashboard:
@@ -69,9 +102,10 @@ class Dashboard:
         state: Per-channel settings shared with the rest of the bot.
         channels: Returns the channels the bot is in (lowercase logins).
         port: Port to listen on.
-        host: Address to listen on. Keep it 127.0.0.1 unless you know why not.
         token: Secret key for the page; a new random one if not given.
         customizations: The customization files; None hides that part of the page.
+        manager: Joins and leaves channels; None hides adding and removing them.
+        lan: Also accept connections from other devices on the network.
     """
 
     def __init__(
@@ -79,22 +113,31 @@ class Dashboard:
         state: ChannelState,
         channels: Callable[[], Iterable[str]],
         port: int,
-        host: str = "127.0.0.1",
         token: str | None = None,
         customizations: Customizations | None = None,
+        manager: ChannelManager | None = None,
+        lan: bool = False,
     ) -> None:
         self.state = state
         self.customizations = customizations
+        self.manager = manager
         self._channels = channels
         self.port = port
-        self.host = host
+        self.lan = lan
+        self.host = "0.0.0.0" if lan else "127.0.0.1"  # noqa: S104 (opt-in)
         self.token = token or secrets.token_urlsafe(24)
         self._runner: web.AppRunner | None = None
 
     @property
     def url(self) -> str:
-        """The link to open the page, including the secret key."""
+        """The link to open the page on this computer, including the secret key."""
         return f"http://localhost:{self.port}/?token={self.token}"
+
+    def lan_urls(self) -> list[str]:
+        """Links for other devices on the network (only when `lan` is on)."""
+        if not self.lan:
+            return []
+        return [f"http://{a}:{self.port}/?token={self.token}" for a in lan_addresses()]
 
     # ---- server lifecycle ----
 
@@ -105,6 +148,8 @@ class Dashboard:
         app.router.add_get("/app.js", self._static)
         app.router.add_get("/style.css", self._static)
         app.router.add_get("/api/settings", self._get_settings)
+        app.router.add_post("/api/channels", self._add_channel)
+        app.router.add_delete("/api/channels/{channel}", self._remove_channel)
         app.router.add_patch("/api/channels/{channel}", self._patch_channel)
         app.router.add_post("/api/channels/{channel}/reset", self._reset_channel)
         app.router.add_get("/api/customization", self._get_customization)
@@ -136,7 +181,8 @@ class Dashboard:
 
     @web.middleware
     async def _guard(self, request: web.Request, handler: Any) -> web.StreamResponse:
-        if request.url.host not in LOCAL_HOSTS:
+        # With `lan` on, any address may be used; the key below still protects it.
+        if not self.lan and request.url.host not in LOCAL_HOSTS:
             return self._secure(
                 web.Response(status=403, text="Open the page at localhost.")
             )
@@ -205,6 +251,7 @@ class Dashboard:
         return web.json_response(
             {
                 "channels": [self._channel_json(c) for c in self._channel_list()],
+                "can_manage_channels": self.manager is not None,
                 "defaults": asdict(self.state.defaults),
                 "options": {
                     "access_modes": list(ACCESS_MODES),
@@ -241,11 +288,49 @@ class Dashboard:
         print(f"[dashboard] {channel}: reset to the defaults")
         return web.json_response(self._channel_json(channel))
 
+    async def _add_channel(self, request: web.Request) -> web.Response:
+        if self.manager is None:
+            return web.json_response({"error": "Not available."}, status=404)
+        try:
+            body = await request.json()
+        except ValueError:
+            return web.json_response({"error": "That isn't valid JSON."}, status=400)
+        name = body.get("name") if isinstance(body, dict) else None
+        if not isinstance(name, str) or not name.strip():
+            return web.json_response({"error": "Type a channel name."}, status=400)
+        try:
+            message = await self.manager.add_channel(name)
+        except ValueError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        except Exception as e:  # network trouble talking to Twitch
+            return web.json_response(
+                {"error": f"Couldn't reach Twitch ({e}). Try again."}, status=502
+            )
+        print(f"[dashboard] {message}")
+        return web.json_response({"message": message})
+
+    async def _remove_channel(self, request: web.Request) -> web.Response:
+        if self.manager is None:
+            return web.json_response({"error": "Not available."}, status=404)
+        channel = self._known_channel(request)
+        if channel is None:
+            return self._not_found()
+        try:
+            message = await self.manager.remove_channel(channel)
+        except ValueError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        print(f"[dashboard] {message}")
+        return web.json_response({"message": message})
+
     # ---- customization files ----
 
     @staticmethod
     def _customization_json(c: Customizations) -> dict[str, Any]:
-        return {**c.snapshot(), "prefix": c.registry.prefixes[0]}
+        data = c.snapshot()
+        # Lets the page notice when a file changed after it was loaded
+        # (from $reload, another tab, or a hand edit that was reloaded).
+        versions = {kind: version_of(value) for kind, value in data.items()}
+        return {**data, "versions": versions, "prefix": c.registry.prefixes[0]}
 
     async def _get_customization(self, request: web.Request) -> web.Response:
         if self.customizations is None:
@@ -269,6 +354,17 @@ class Dashboard:
         kind = request.match_info["kind"]
         if kind not in savers:
             return web.json_response({"error": "Unknown file."}, status=404)
+        # The page sends the version it loaded; refuse to overwrite a newer one.
+        loaded = request.headers.get("If-Match")
+        if loaded and loaded != version_of(c.snapshot()[kind]):
+            return web.json_response(
+                {
+                    "error": "This changed since you loaded it (by $reload or another "
+                    "tab). Load the new version, then make your change again.",
+                    "conflict": True,
+                },
+                status=409,
+            )
         try:
             body = await request.json()
         except ValueError:

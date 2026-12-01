@@ -137,6 +137,8 @@ Bot behavior settings:
 | `RECAP_COOLDOWN_SECONDS` | `300` | Time between recaps in a channel. |
 | `MODERATION_MODE` | `off` | Auto-moderation: `off`, `flag` (log only) or `on` (delete or time out). See [Auto-moderation](#-auto-moderation). |
 | `DASHBOARD_PORT` | blank (off) | Port for the [settings page](#%EF%B8%8F-settings-page), e.g. `8080`. |
+| `DASHBOARD_TOKEN` | blank (new each start) | A fixed secret for the settings page's link (16+ characters), so bookmarks keep working. |
+| `DASHBOARD_LAN` | `false` | Let other devices on your network open the settings page. See [Opening it from another device](#opening-it-from-another-device). |
 
 Then run the helper to obtain a valid Twitch access token:
 
@@ -239,11 +241,19 @@ When the bot starts, it prints a link:
 
 Open it to see a card for each channel in `INITIAL_CHANNELS`, with the bot on/off switch, the three cooldowns, who can use images and recaps, and the auto-moderation mode. Each change saves as soon as you make it, and the card shows which settings differ from your env file. **Reset to defaults** puts a channel back on the env values. The page picks up changes mods make in chat every few seconds.
 
-- **Only from this computer.** The page listens on `127.0.0.1`, so other devices on your network can't open it.
-- **The link is the key.** It contains a secret that changes every time the bot starts. Anyone without the current link gets "use the link the bot printed". After a restart, open the new link.
+**Adding and removing channels.** Type a channel name under the cards and press **Join**: the bot joins right away and adds the channel to `INITIAL_CHANNELS` in `appSettings.env`, so it rejoins after a restart. **Remove** on a card makes the bot leave and takes the channel out of `INITIAL_CHANNELS`. Its chat logs and saved settings are kept, so adding it again brings them back. The bot always stays in at least one channel.
+
+- **Only from this computer** unless you turn on `DASHBOARD_LAN` (below). By default the page listens on `127.0.0.1`.
+- **The link is the key.** It contains a secret, and anyone without it gets "use the link the bot printed". The secret changes every time the bot starts, unless you set `DASHBOARD_TOKEN` to a fixed one (16 or more characters) so a bookmark keeps working. Treat a fixed token like a password.
 - If the port is taken, the bot prints a warning and runs without the page.
 
 Below the channels, the **Customization** section edits the personality, text commands, timed messages and moderation rules. These apply to every channel. Each one has its own **Save** button: the bot checks what you typed with the same rules as the files, and if something's wrong it says what to fix and saves nothing. Saved changes are written to the files in `resources/` and take effect right away. If you've edited the files by hand, press **Reload files** (or type `$reload` in chat) to load them.
+
+If a file changes while the page is open (a mod runs `$reload`, or you save from another tab), a form you haven't touched updates on its own. A form with unsaved edits keeps them and shows a notice instead, and saving it is refused so the other change isn't overwritten. **Load the new version** brings in the change; then make your edit again.
+
+#### Opening it from another device
+
+To use the page from a phone or another computer on your network, set `DASHBOARD_LAN=true`. The bot then also prints a link with this computer's network address, such as `http://192.168.1.20:8080/?token=...`. The secret in the link is still required. The connection isn't encrypted, though, so anyone on the same network who can watch its traffic could see the secret. Only turn this on at home or on another network you trust, never on public Wi-Fi. If your computer's firewall asks whether to allow Python on private networks, allow it.
 
 **Where changes are saved.** Changes from the page and from mod commands are written to `resources/channel_settings.json` (git-ignored) and loaded on the next start. Only settings that differ from `appSettings.env` are saved, so anything you haven't changed still follows the env file. To start over, use **Reset to defaults** or delete the file.
 

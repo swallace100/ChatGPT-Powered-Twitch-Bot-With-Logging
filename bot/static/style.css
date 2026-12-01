@@ -300,3 +300,27 @@ form.card > .hint { margin: 0 0 0.5rem; }
 
 .hint.over { color: var(--error); }
 #reload-state { order: 5; flex-basis: 100%; text-align: right; }
+
+/* ---- adding and removing channels ---- */
+.add-channel { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.5rem; }
+.add-channel-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.add-channel .command-name { flex: 0 0 14rem; }
+.add-channel .command-name input { padding: 0.45rem 0.6rem 0.45rem 0.1rem; }
+.link-button.danger { color: var(--error); }
+
+/* ---- a form whose file changed since it was loaded ---- */
+.stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 0.9rem;
+}
+.stale[hidden] { display: none; }
+.stale .link-button { color: inherit; font-weight: 600; text-decoration: underline; }
+.add-channel[hidden] { display: none; }
