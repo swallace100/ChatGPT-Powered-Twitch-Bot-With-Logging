@@ -10,6 +10,17 @@ import asyncio
 # api_send: (broadcaster_id, sender_id, message) -> None
 # is_live_fn: async (broadcaster_id) -> bool
 
+# Twitch rejects chat messages longer than this.
+TWITCH_MAX_MESSAGE_LEN = 500
+
+
+def fit_chat_message(text: str, limit: int = TWITCH_MAX_MESSAGE_LEN) -> str:
+    """Trim `text` to Twitch's message length limit, ending with an ellipsis."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
+
 
 async def handle_chat_message(
     broadcaster_id: str,
@@ -60,7 +71,9 @@ async def handle_chat_message(
 
     if reply:
         try:
-            api_send(broadcaster_id, BOT_USER_ID, reply)
+            await asyncio.to_thread(
+                api_send, broadcaster_id, BOT_USER_ID, fit_chat_message(reply)
+            )
             if activation_timer:
                 # prevent spam
                 asyncio.create_task(activation_timer())

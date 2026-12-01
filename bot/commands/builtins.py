@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import random
 from collections import deque
 from typing import Optional, Deque, Iterable
@@ -11,22 +12,45 @@ from .registry import CommandRegistry, CommandContext, CommandHandler
 #   - llm_service.image(prompt: str, size: str) -> tuple[Optional[str], Optional[str]]
 
 
+# Public command names, in the order `inputs` lists them.
+BUILTIN_COMMANDS: tuple[str, ...] = (
+    "about",
+    "inputs",
+    "joke",
+    "nickname",
+    "story",
+    "touchgrass",
+    "trivia",
+    "image",
+)
+
+
 class BuiltinCommands:
     """Holds ephemeral state (recent outputs) and implements built-in command handlers.
 
     Args:
         llm_service: Object that provides `chat()` and `image()` methods.
         max_history: Max number of recent outputs to keep for de-duplication.
+        prefix: Command prefix shown in help text (e.g. "$" or "!").
     """
 
-    def __init__(self, llm_service, max_history: int = 10):
+    def __init__(self, llm_service, max_history: int = 10, prefix: str = "$"):
         self.ai = llm_service
+        self.prefix = prefix
         self.recent_jokes: Deque[str] = deque(maxlen=max_history)
         self.recent_stories: Deque[str] = deque(maxlen=max_history)
         self.recent_trivia: Deque[str] = deque(maxlen=max_history)
         self.recent_nicknames: Deque[str] = deque(maxlen=max_history)
 
     # ----- helpers -----
+
+    async def _chat(self, prompt: str) -> Optional[str]:
+        """Call the (blocking) AI service in a worker thread."""
+        return await asyncio.to_thread(self.ai.chat, prompt)
+
+    def _cmds(self, *names: str) -> str:
+        """Format command names with the configured prefix."""
+        return ", ".join(f"{self.prefix}{n}" for n in names)
 
     @staticmethod
     def _join_recent(items: Iterable[str]) -> str:
@@ -39,13 +63,13 @@ class BuiltinCommands:
         """Describe the bot and its purpose."""
         return (
             "HeyGuys 👋 I’m an AI-powered chatbot. "
-            " I hang out in chat to keep things lively — "
-            "ask me for $joke, $trivia, $story, $nickname, or $image. ✨"
+            "I hang out in chat to keep things lively — ask me for "
+            f"{self._cmds('joke', 'trivia', 'story', 'nickname', 'image')}. ✨"
         )
 
     async def inputs(self, ctx: CommandContext, arg: str) -> Optional[str]:
         """List available commands."""
-        return "📋 Commands: $about, $inputs, $joke, $nickname, $story, $touchgrass, $trivia, $image"
+        return "📋 Commands: " + self._cmds(*BUILTIN_COMMANDS)
 
     async def touchgrass(self, ctx: CommandContext, arg: str) -> Optional[str]:
         """Encourage a brief wellness break."""
@@ -63,7 +87,7 @@ class BuiltinCommands:
             "Avoid stock jokes and anything mean-spirited. "
             "Do not repeat any of these recent jokes:\n" + banlist
         )
-        joke = self.ai.chat(prompt)
+        joke = await self._chat(prompt)
         if joke:
             self.recent_jokes.append(joke)
         return joke
@@ -77,7 +101,7 @@ class BuiltinCommands:
             "Avoid generic terms (buddy, pal) and anything rude. "
             "Do not repeat any of these recent nicknames:\n" + banlist
         )
-        name = self.ai.chat(prompt)
+        name = await self._chat(prompt)
         if name:
             self.recent_nicknames.append(name)
             return f"🎭 Your new nickname: {name}"
@@ -92,7 +116,7 @@ class BuiltinCommands:
             "Avoid clichés. "
             "Do not repeat any of these recent stories:\n" + banlist
         )
-        story = self.ai.chat(prompt)
+        story = await self._chat(prompt)
         if story:
             self.recent_stories.append(story)
             return f"📖 {story}"
@@ -122,7 +146,7 @@ class BuiltinCommands:
             "Make chat say 'Whoa!'. "
             "Do not repeat any of these:\n" + banlist
         )
-        fact = self.ai.chat(prompt)
+        fact = await self._chat(prompt)
         if fact:
             self.recent_trivia.append(fact)
             return f"🤓 {fact}"
@@ -132,8 +156,11 @@ class BuiltinCommands:
         """Create an image via the configured AI service and return a shareable message."""
         desc = arg.strip()
         if not desc:
-            return "🖼️ Please provide a description! Example: `$image a cyberpunk ramen shop at night`"
-        url_or_path, err = self.ai.image(desc, size="1024x1024")
+            return (
+                "🖼️ Please provide a description! Example: "
+                f"{self.prefix}image a cyberpunk ramen shop at night"
+            )
+        url_or_path, err = await asyncio.to_thread(self.ai.image, desc, size="1024x1024")
         if err:
             return f"⚠️ {err}"
         if url_or_path and url_or_path.startswith("http"):
@@ -153,18 +180,11 @@ def register_builtins(registry: CommandRegistry, llm_service) -> BuiltinCommands
     Returns:
         BuiltinCommands: The stateful command provider instance.
     """
-    cmds = BuiltinCommands(llm_service)
+    cmds = BuiltinCommands(llm_service, prefix=registry.prefixes[0])
 
     # map names to handlers
     mapping: dict[str, CommandHandler] = {
-        "about": cmds.about,
-        "inputs": cmds.inputs,
-        "joke": cmds.joke,
-        "nickname": cmds.nickname,
-        "story": cmds.story,
-        "touchgrass": cmds.touchgrass,
-        "trivia": cmds.trivia,
-        "image": cmds.image,
+        name: getattr(cmds, name) for name in BUILTIN_COMMANDS
     }
     for name, fn in mapping.items():
         registry.register(name, fn)
