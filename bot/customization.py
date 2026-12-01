@@ -54,7 +54,7 @@ def _read_json(path: Path) -> Any:
     except json.JSONDecodeError as e:
         raise CustomizationError(
             f"{path} is not valid JSON (line {e.lineno}, column {e.colno}): {e.msg}"
-        )
+        ) from None
 
 
 def load_personality(env_value: str = "", path: Path = PERSONALITY_PATH) -> str:
@@ -108,7 +108,7 @@ def load_timed_messages(path: Path = TIMED_MESSAGES_PATH) -> TimedMessagesConfig
     except (TypeError, ValueError):
         raise CustomizationError(
             f'{path}: "interval_minutes" and "min_chat_messages" must be numbers.'
-        )
+        ) from None
     if interval < MIN_INTERVAL_MINUTES:
         raise CustomizationError(
             f'{path}: "interval_minutes" must be at least {MIN_INTERVAL_MINUTES:g}.'

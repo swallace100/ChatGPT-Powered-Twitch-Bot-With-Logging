@@ -3,7 +3,6 @@ from __future__ import annotations
 import os
 from base64 import b64decode
 from datetime import datetime
-from typing import Optional, Tuple
 
 # The `openai` package is used only as a generic HTTP client: its chat
 # completions format is the de facto standard spoken by Ollama, LM Studio,
@@ -70,10 +69,10 @@ class LLMService:
     def chat(
         self,
         prompt: str,
-        model: Optional[str] = None,
+        model: str | None = None,
         temperature: float = 1.2,
-        timeout: Optional[float] = 30.0,
-    ) -> Optional[str]:
+        timeout: float | None = 30.0,
+    ) -> str | None:
         """Generate a short text response for the given prompt.
 
         Args:
@@ -106,8 +105,8 @@ class LLMService:
         self,
         prompt: str,
         size: str = DEFAULT_IMAGE_SIZE,
-        timeout: Optional[float] = 60.0,
-    ) -> Tuple[Optional[str], Optional[str]]:
+        timeout: float | None = 60.0,
+    ) -> tuple[str | None, str | None]:
         """Generate an image for the given prompt.
 
         Args:

@@ -1,6 +1,6 @@
-from bot.commands import CommandRegistry
-from bot.commands import register_builtins
 import pytest
+
+from bot.commands import CommandRegistry, register_builtins
 
 
 @pytest.mark.asyncio

@@ -6,7 +6,8 @@ import datetime
 import json
 import pathlib
 import time
-from typing import Any, Callable, Dict, Optional
+from collections.abc import Callable
+from typing import Any
 
 import websockets
 
@@ -69,7 +70,7 @@ class EventSubChatBot:
         )
 
         # runtime state
-        self._live_cache: Dict[str, tuple[bool, float]] = {}
+        self._live_cache: dict[str, tuple[bool, float]] = {}
 
         # Command tasks run in the background so the WS loop keeps reading chat.
         self._tasks: set[asyncio.Task] = set()
@@ -79,11 +80,11 @@ class EventSubChatBot:
 
         self._connect = connect
         self._ws: Any = None
-        self._session_id: Optional[str] = None
+        self._session_id: str | None = None
         self._session_ready = False
         self._stopping = False
-        self._sub_ids: Dict[str, str] = {}  # login -> subscription id
-        self._login_to_id: Dict[str, str] = {}  # login -> broadcaster user id
+        self._sub_ids: dict[str, str] = {}  # login -> subscription id
+        self._login_to_id: dict[str, str] = {}  # login -> broadcaster user id
         self.bot_login: str = ""  # the bot account's login, resolved at startup
         # Optional bot.moderation.Moderator; set by the app.
         self.moderator: Any = None
@@ -170,8 +171,10 @@ class EventSubChatBot:
                 timeout = keepalive + KEEPALIVE_GRACE_SECONDS
                 try:
                     raw = await asyncio.wait_for(ws.recv(), timeout=timeout)
-                except asyncio.TimeoutError:
-                    raise ConnectionError(f"no message from Twitch in {timeout:g}s")
+                except TimeoutError:
+                    raise ConnectionError(
+                        f"no message from Twitch in {timeout:g}s"
+                    ) from None
                 f = json.loads(raw)
                 mtype = f.get("metadata", {}).get("message_type")
 

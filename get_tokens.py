@@ -19,11 +19,11 @@ Notes:
 
 from __future__ import annotations
 
+import contextlib
 import sys
 import time
 import webbrowser
 from pathlib import Path
-from typing import Dict
 
 import requests
 
@@ -31,10 +31,10 @@ ENV_FILE = Path("./resources/appSettings.env")
 
 # Endpoints & constants
 DEVICE_CODE_URL = "https://id.twitch.tv/oauth2/device"
-TOKEN_URL = "https://id.twitch.tv/oauth2/token"
+TOKEN_URL = "https://id.twitch.tv/oauth2/token"  # noqa: S105 (a URL, not a secret)
 
 # Keys we expect in appSettings.env (with defaults for non-secrets)
-DEFAULT_KEYS: Dict[str, str] = {
+DEFAULT_KEYS: dict[str, str] = {
     "LLM_API_KEY": "",
     "LLM_BASE_URL": "",
     "LLM_MODEL": "",
@@ -65,9 +65,9 @@ def _mask(value: str, keep: int = 12) -> str:
     return value[:keep] + "…"
 
 
-def parse_env_file(path: Path) -> Dict[str, str]:
+def parse_env_file(path: Path) -> dict[str, str]:
     """Parse a simple KEY=VALUE env file into a dict (ignores comments/blank lines)."""
-    env: Dict[str, str] = {}
+    env: dict[str, str] = {}
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -78,7 +78,7 @@ def parse_env_file(path: Path) -> Dict[str, str]:
     return env
 
 
-def write_env_file(path: Path, env: Dict[str, str]) -> None:
+def write_env_file(path: Path, env: dict[str, str]) -> None:
     """Write env values back to file.
 
     - Known keys are written first in a stable order (from DEFAULT_KEYS).
@@ -94,7 +94,7 @@ def write_env_file(path: Path, env: Dict[str, str]) -> None:
         print(f"📦 Backed up existing env to {backup}")
 
     # Keep a stable order for readability
-    ordered: Dict[str, str] = {
+    ordered: dict[str, str] = {
         k: env.get(k, DEFAULT_KEYS.get(k, "")) for k in DEFAULT_KEYS
     }
     # Include any extra unknown keys at the end (preserve user additions)
@@ -163,7 +163,7 @@ def main() -> None:
         print(f"Go to {verification_uri} and enter code: {user_code}")
 
     # Try opening the browser for convenience (ignore failures)
-    with suppress_exceptions():
+    with contextlib.suppress(Exception):
         webbrowser.open(verification_uri_complete or verification_uri, new=2)
 
     input("Press Enter here AFTER you authorize the app in the browser... ")
@@ -234,16 +234,6 @@ def _extract_error(resp: requests.Response) -> str:
         return str(data.get("error") or data.get("message") or data)
     except Exception:
         return f"HTTP {resp.status_code}"
-
-
-class suppress_exceptions:
-    """Context manager that swallows all exceptions (used for best-effort ops)."""
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        return True  # swallow
 
 
 if __name__ == "__main__":

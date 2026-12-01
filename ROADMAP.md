@@ -43,9 +43,9 @@ Planned work, roughly in order. Each phase is its own branch and pull request.
 - [x] `flag`: log to `logs/<channel>/moderation.txt` and the console; optional chat notice for mods (`flag_notice`, off by default)
 - [x] `on`: delete the message or time the user out (needs the bot to be a mod; `get_tokens.py` now requests the moderator scopes)
 
-## Cleanup (any time)
+## ✅ Cleanup
 
-- [ ] Remove unused modules: `bot/config.py`, `bot/twitch_api.py`, `bot/services/logger.py`
-- [ ] Let tests run without real env settings (lighter `bot/__init__.py`)
-- [ ] GitHub Actions workflow to run tests on pull requests
-- [ ] Fix existing Ruff lint errors so `make precommit` passes
+- [x] Remove unused modules: `bot/config.py`, `bot/twitch_api.py`, `bot/services/logger.py`
+- [x] Let tests run without real env settings (lighter `bot/__init__.py`)
+- [x] GitHub Actions workflow to run tests on pull requests
+- [x] Fix existing Ruff lint errors so `make precommit` passes

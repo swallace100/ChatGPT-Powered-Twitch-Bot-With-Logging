@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import requests
 from dotenv import set_key
 
-TOKEN_URL = "https://id.twitch.tv/oauth2/token"
+TOKEN_URL = "https://id.twitch.tv/oauth2/token"  # noqa: S105 (a URL, not a secret)
 VALIDATE_URL = "https://id.twitch.tv/oauth2/validate"
 
 # Refresh ahead of time when validation shows less than this many seconds left.
@@ -75,7 +75,7 @@ class TwitchAuth:
 
     # ---------- validation & refresh ----------
 
-    def validate(self) -> Optional[int]:
+    def validate(self) -> int | None:
         """Return seconds until the token expires, or None if Twitch rejects it."""
         r = self._http.request(
             "GET",
