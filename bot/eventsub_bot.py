@@ -85,6 +85,8 @@ class EventSubChatBot:
         self._sub_ids: Dict[str, str] = {}  # login -> subscription id
         self._login_to_id: Dict[str, str] = {}  # login -> broadcaster user id
         self.bot_login: str = ""  # the bot account's login, resolved at startup
+        # Optional bot.moderation.Moderator; set by the app.
+        self.moderator: Any = None
 
     # ---------------- lifecycle ----------------
 
@@ -244,6 +246,14 @@ class EventSubChatBot:
         # Always log, even while commands are on cooldown.
         self._log_message(channel_login, user_login, text)
 
+        # Moderation: the check is instant; any Twitch calls run in the background.
+        if self.moderator is not None:
+            violation = self.moderator.review(event, self.bot_user_id)
+            if violation:
+                self._spawn(self.moderator.handle(event, violation, self))
+                if self.moderator.acts_in(channel_login):
+                    return  # message is being removed; don't count it or run it
+
         if str(event.get("chatter_user_id", "")) != self.bot_user_id:
             for listener in self.chat_listeners:
                 listener(channel_login)
@@ -258,16 +268,21 @@ class EventSubChatBot:
         # Run the command in the background so a slow AI reply doesn't stop
         # the bot from reading and logging chat in the meantime.
         self._busy_channels.add(channel_login)
-        task = asyncio.create_task(self._command_bridge(event))
+        task = self._spawn(self._command_bridge(event))
+        task.add_done_callback(lambda _: self._busy_channels.discard(channel_login))
+
+    def _spawn(self, coro: Any) -> asyncio.Task:
+        """Run `coro` in the background, keeping a reference and logging failures."""
+        task = asyncio.create_task(coro)
         self._tasks.add(task)
 
         def _done(t: asyncio.Task) -> None:
             self._tasks.discard(t)
-            self._busy_channels.discard(channel_login)
             if not t.cancelled() and t.exception():
-                print(f"[on_chat_message] Command task failed: {t.exception()!r}")
+                print(f"[bot] Background task failed: {t.exception()!r}")
 
         task.add_done_callback(_done)
+        return task
 
     # ---------------- REST helpers & utilities ----------------
 
@@ -374,3 +389,50 @@ class EventSubChatBot:
             print("SEND ERROR", r.status_code, r.text)
         r.raise_for_status()
         return r.json()
+
+    # ---- moderation actions (need the bot to be a mod + moderator scopes) ----
+
+    def _check_mod_response(self, r: Any, what: str) -> None:
+        if r.status_code in (401, 403):
+            raise PermissionError(
+                f"Twitch refused to {what} ({r.status_code}). Make the bot a "
+                f"moderator (/mod {self.bot_login or 'yourbot'}) and re-run "
+                "`python get_tokens.py` to grant the moderator permissions."
+            )
+        r.raise_for_status()
+
+    def delete_message(self, broadcaster_id: str, message_id: str) -> None:
+        """DELETE /moderation/chat (requires moderator:manage:chat_messages)."""
+        r = self.auth.request(
+            "DELETE",
+            f"{HELIX}/moderation/chat",
+            params={
+                "broadcaster_id": str(broadcaster_id),
+                "moderator_id": self.bot_user_id,
+                "message_id": message_id,
+            },
+            timeout=15,
+        )
+        self._check_mod_response(r, "delete a message")
+
+    def timeout_user(
+        self, broadcaster_id: str, user_id: str, seconds: int, reason: str
+    ) -> None:
+        """POST /moderation/bans with a duration (requires moderator:manage:banned_users)."""
+        r = self.auth.request(
+            "POST",
+            f"{HELIX}/moderation/bans",
+            params={
+                "broadcaster_id": str(broadcaster_id),
+                "moderator_id": self.bot_user_id,
+            },
+            json={
+                "data": {
+                    "user_id": str(user_id),
+                    "duration": int(seconds),
+                    "reason": reason[:500],
+                }
+            },
+            timeout=15,
+        )
+        self._check_mod_response(r, "time out a user")

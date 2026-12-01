@@ -32,6 +32,7 @@ This bot keeps **Twitch chats lively**, live or offline, by telling jokes, shari
   | `$image <desc>` | AI-generated images (off, on, or mods/VIPs only) |
   | `$recap [minutes]` | AI summary of recent chat for people who just arrived |
 - **Mod controls**: pause the bot, change cooldowns, and control who can use images and recaps from chat
+- **Auto-moderation** (off by default): flag or remove links, spam, caps and blocked words
 - **Make it yours**: give the bot a personality, add text commands like `$discord`, and post timed messages while chat is active
 - **Structured chat logging** to `logs/<channel>/<date>/`
 - **Per-channel and per-viewer cooldowns** to avoid spam
@@ -51,7 +52,7 @@ bot/
     __init__.py
     registry.py        # CommandRegistry + CommandContext
     builtins.py        # about, inputs, joke, nickname, story, trivia, image
-    mod.py             # mod-only controls: bot, cooldown, images, recapmode, modhelp
+    mod.py             # mod-only controls: bot, cooldown, images, recapmode, modmode, modhelp
     recap.py           # $recap: summarize recent chat from the logs
     custom.py          # text commands from resources/commands.json
   services/
@@ -62,12 +63,14 @@ bot/
   channel_state.py     # Per-channel settings and cooldowns
   customization.py     # Loads personality, custom commands and timed messages
   timed_messages.py    # Posts timed messages while chat is active
+  moderation.py        # Rule-based auto-moderation (flag, delete, timeout)
   app.py               # Wire everything together and run
 resources/
   appSettings.env_example
   personality.txt_example
   commands.json_example
   timed_messages.json_example
+  moderation.json_example
 tests/
   test_*.py
 ```
@@ -130,6 +133,7 @@ Bot behavior settings:
 | `RECAP_MODE` | `on` | Who can use `$recap`: `off`, `on` (everyone), or `mods` (mods, VIPs and the broadcaster). |
 | `RECAP_MINUTES` | `15` | Minutes of chat `$recap` summarizes when no number is given (max 120). |
 | `RECAP_COOLDOWN_SECONDS` | `300` | Time between recaps in a channel. |
+| `MODERATION_MODE` | `off` | Auto-moderation: `off`, `flag` (log only) or `on` (delete or time out). See [Auto-moderation](#-auto-moderation). |
 
 Then run the helper to obtain a valid Twitch access token:
 
@@ -209,10 +213,51 @@ Moderators and the broadcaster can control the bot from chat. Viewers and VIPs c
 | `$cooldown user <seconds>` | Set the per-viewer cooldown (0–3600). |
 | `$cooldown recap <seconds>` | Set the time between recaps (0–3600). |
 | `$recapmode off\|on\|mods` | Change who can use `$recap`. |
+| `$modmode off\|flag\|on` | Change auto-moderation for this channel. |
 | `$images off\|on\|mods` | Change who can use `$image`. |
 | `$modhelp` | List the mod commands. |
 
 Changes apply only to the channel they're typed in and last until the bot restarts; the env file sets the starting values.
+
+### 🚨 Auto-moderation
+
+Off by default. Turn it on with `MODERATION_MODE` in `appSettings.env`, or per channel from chat with `$modmode`:
+
+- **`flag`**: rule-breaking messages are written to `logs/<channel>/moderation.txt` and the console. Nothing is removed and nothing is posted in chat, so it's a safe way to see what the rules would catch before turning them on.
+- **`on`**: the message is also deleted, or the user is timed out (set `"action"` in the rules file). Removed messages are still kept in the chat log, and don't trigger commands.
+
+Mods, VIPs, the broadcaster and the bot itself are never moderated.
+
+**Rules** live in `resources/moderation.json` (copy `moderation.json_example`; without the file, the defaults below apply):
+
+```json
+{
+  "action": "delete",
+  "timeout_seconds": 60,
+  "flag_notice": false,
+  "links": { "enabled": true, "allow": ["twitch.tv", "youtube.com", "youtu.be"] },
+  "caps": { "enabled": true, "min_length": 15, "max_percent": 70 },
+  "repeats": { "enabled": true, "max_repeats": 3, "window_seconds": 60 },
+  "blocked_words": []
+}
+```
+
+| Setting | What it does |
+|---|---|
+| `action` | In `on` mode: `delete` the message, or `timeout` the user. |
+| `timeout_seconds` | How long a timeout lasts. |
+| `flag_notice` | In `flag` mode, also post "Heads up mods: a message from … looks like …" in chat. Off by default. |
+| `links` | Catches `http(s)://…`, `www.…` and common domains like `example.com`. Domains in `allow` (and their subdomains, e.g. `clips.twitch.tv`) are fine. |
+| `caps` | Catches messages with at least `min_length` letters where more than `max_percent`% are capitals. Emotes don't count. |
+| `repeats` | Catches a viewer sending the same message more than `max_repeats` times within `window_seconds`. |
+| `blocked_words` | Words or phrases (whole words, any capitalization) that are never allowed. |
+
+**Before using `on`:**
+
+1. Make the bot a moderator in your channel: type `/mod yourbotname` in chat.
+2. Re-run `python get_tokens.py`. It now asks for two extra permissions, to delete messages and to time users out.
+
+If either is missing, the bot keeps flagging, logs "no permission" in `moderation.txt`, and prints how to fix it once.
 
 ### 📝 Chat recaps
 

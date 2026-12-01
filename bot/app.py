@@ -20,9 +20,11 @@ from bot.bootstrap import (
     RUN_WHEN_LIVE,
     timed_messenger,
     recap_command,
+    moderator,
 )
 from bot.eventsub_bot import EventSubChatBot
 from bot.handlers import fit_chat_message, handle_chat_message
+from bot.moderation import badges_from_event
 
 
 def _make_command_bridge(bot: EventSubChatBot) -> Callable[[Dict], Awaitable[None]]:
@@ -50,9 +52,7 @@ def _make_command_bridge(bot: EventSubChatBot) -> Callable[[Dict], Awaitable[Non
             print(f"[bridge] Missing key in event payload: {e!s}. Event: {event}")
             return
 
-        badges = {b.get("set_id", "") for b in event.get("badges") or []}
-        if event.get("chatter_user_id") == broadcaster_id:
-            badges.add("broadcaster")
+        badges = badges_from_event(event)
 
         await handle_chat_message(
             broadcaster_id=broadcaster_id,
@@ -91,6 +91,8 @@ def build_bot() -> EventSubChatBot:
     # $recap labels the bot's own messages and leaves out its timed messages.
     recap_command.bot_login_fn = lambda: bot.bot_login
     recap_command.skip_bot_texts = timed_messenger.config.messages
+    # Rule-based moderation (does nothing while MODERATION_MODE is off)
+    bot.moderator = moderator
     return bot
 
 

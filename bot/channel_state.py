@@ -1,7 +1,8 @@
 """Per-channel runtime settings and cooldown tracking.
 
 Defaults come from the env file. Mods can change a channel's settings at
-runtime with mod commands ($bot, $cooldown, $images, $recapmode); those changes last until
+runtime with mod commands ($bot, $cooldown, $images, $recapmode, $modmode); those
+changes last until
 the bot restarts and only affect that channel.
 """
 
@@ -14,6 +15,8 @@ from typing import Callable
 # Who can use a gated command: nobody, everyone, or mods/VIPs/broadcaster.
 ACCESS_MODES: tuple[str, ...] = ("off", "on", "mods")
 IMAGES_MODES = ACCESS_MODES
+# Auto-moderation: off, flag (log only) or on (delete/timeout).
+MODERATION_MODES: tuple[str, ...] = ("off", "flag", "on")
 
 # Upper bound for cooldowns set by mods, in seconds.
 MAX_COOLDOWN_SECONDS = 3600
@@ -30,6 +33,7 @@ class ChannelSettings:
         user_cooldown_seconds: Wait before the same viewer can use a command again.
         recap_mode: Who can use $recap: "off", "on" or "mods".
         recap_cooldown_seconds: Wait between recaps in the channel.
+        moderation_mode: "off", "flag" (log only) or "on" (delete/timeout).
     """
 
     enabled: bool = True
@@ -38,6 +42,7 @@ class ChannelSettings:
     user_cooldown_seconds: float = 30
     recap_mode: str = "on"
     recap_cooldown_seconds: float = 300
+    moderation_mode: str = "off"
 
 
 class ChannelState:

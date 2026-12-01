@@ -211,3 +211,4 @@ __marimo__/
 resources/personality.txt
 resources/commands.json
 resources/timed_messages.json
+resources/moderation.json
