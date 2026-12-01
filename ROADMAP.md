@@ -36,13 +36,12 @@ Planned work, roughly in order. Each phase is its own branch and pull request.
 - [x] Separate, longer cooldown (`RECAP_COOLDOWN_SECONDS`, `$cooldown recap`)
 - [x] `RECAP_MODE=off|on|mods` and `$recapmode` to limit it to mods
 
-## Phase 6 – Moderation
+## ✅ Phase 6 – Moderation
 
-- [ ] `MODERATION_MODE=off|flag|on` (default `off`)
-- [ ] Rules: links (mods, VIPs and an allowlist exempt), repeated-message spam, excessive caps, blocked-words file
-- [ ] `flag`: log to `logs/<channel>/moderation.txt` and the console
-- [ ] `on`: delete the message or apply a short timeout (needs the bot to be a mod and extra Twitch scopes in `get_tokens.py`)
-- [ ] Decide: should `flag` also post a short notice for mods in chat?
+- [x] `MODERATION_MODE=off|flag|on` (default `off`) and `$modmode` per channel
+- [x] Rules in `resources/moderation.json`: links (with an allowlist), repeated messages, excessive caps (emotes ignored), blocked words; mods, VIPs and the broadcaster are exempt
+- [x] `flag`: log to `logs/<channel>/moderation.txt` and the console; optional chat notice for mods (`flag_notice`, off by default)
+- [x] `on`: delete the message or time the user out (needs the bot to be a mod; `get_tokens.py` now requests the moderator scopes)
 
 ## Cleanup (any time)
 

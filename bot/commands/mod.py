@@ -9,12 +9,24 @@ from __future__ import annotations
 
 from typing import Optional
 
-from bot.channel_state import ACCESS_MODES, MAX_COOLDOWN_SECONDS, ChannelState
+from bot.channel_state import (
+    ACCESS_MODES,
+    MAX_COOLDOWN_SECONDS,
+    MODERATION_MODES,
+    ChannelState,
+)
 
 from .registry import CommandContext, CommandRegistry
 
 # Public mod command names, in the order `modhelp` lists them.
-MOD_COMMANDS: tuple[str, ...] = ("bot", "cooldown", "images", "recapmode", "modhelp")
+MOD_COMMANDS: tuple[str, ...] = (
+    "bot",
+    "cooldown",
+    "images",
+    "recapmode",
+    "modmode",
+    "modhelp",
+)
 
 _WHO = {"off": "turned off", "on": "on for everyone", "mods": "on for mods and VIPs"}
 
@@ -100,12 +112,30 @@ class ModCommands:
             return f"📝 Recaps {_WHO[choice]}."
         return f"📝 Recaps are {s.recap_mode}. Use {self.prefix}recapmode off|on|mods."
 
+    async def modmode(self, ctx: CommandContext, arg: str) -> Optional[str]:
+        """Show or set auto-moderation: modmode off|flag|on."""
+        s = self.state.settings(ctx.channel_login)
+        choice = arg.strip().lower()
+        if choice in MODERATION_MODES:
+            s.moderation_mode = choice
+            what = {
+                "off": "turned off",
+                "flag": "flagging only (logged, nothing removed)",
+                "on": "on (rule-breaking messages are removed)",
+            }[choice]
+            return f"🛡️ Auto-moderation {what}."
+        return (
+            f"🛡️ Auto-moderation is {s.moderation_mode}. "
+            f"Use {self.prefix}modmode off|flag|on."
+        )
+
     async def modhelp(self, ctx: CommandContext, arg: str) -> Optional[str]:
         """List the mod commands."""
         p = self.prefix
         return (
             f"🛡️ Mod commands: {p}bot on|off, {p}cooldown [user|recap] <s>, "
-            f"{p}images off|on|mods, {p}recapmode off|on|mods"
+            f"{p}images off|on|mods, {p}recapmode off|on|mods, "
+            f"{p}modmode off|flag|on"
         )
 
 

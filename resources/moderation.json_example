@@ -1,0 +1,20 @@
+{
+  "action": "delete",
+  "timeout_seconds": 60,
+  "flag_notice": false,
+  "links": {
+    "enabled": true,
+    "allow": ["twitch.tv", "youtube.com", "youtu.be"]
+  },
+  "caps": {
+    "enabled": true,
+    "min_length": 15,
+    "max_percent": 70
+  },
+  "repeats": {
+    "enabled": true,
+    "max_repeats": 3,
+    "window_seconds": 60
+  },
+  "blocked_words": []
+}

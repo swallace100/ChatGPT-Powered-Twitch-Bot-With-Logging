@@ -44,6 +44,7 @@ DEFAULT_KEYS: Dict[str, str] = {
     "RECAP_MODE": "on",
     "RECAP_MINUTES": "15",
     "RECAP_COOLDOWN_SECONDS": "300",
+    "MODERATION_MODE": "off",
     "RUN_WHEN_LIVE": "true",
     "TWITCH_ACCESS_TOKEN": "",
     "TWITCH_REFRESH_TOKEN": "",
@@ -123,7 +124,16 @@ def main() -> None:
         sys.exit(1)
 
     # Twitch device flow scopes (space-separated). Keep as-is if this worked for you.
-    scopes = ["chat:read", "chat:edit", "user:read:chat", "user:write:chat"]
+    # The moderator scopes let auto-moderation delete messages and time users out
+    # (MODERATION_MODE=on); the bot must also be a moderator in the channel.
+    scopes = [
+        "chat:read",
+        "chat:edit",
+        "user:read:chat",
+        "user:write:chat",
+        "moderator:manage:chat_messages",
+        "moderator:manage:banned_users",
+    ]
 
     # Step 1: Request device code
     try:

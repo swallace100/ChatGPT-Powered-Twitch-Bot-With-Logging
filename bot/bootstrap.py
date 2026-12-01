@@ -20,6 +20,7 @@ from bot.customization import (
     load_personality,
     load_timed_messages,
 )
+from bot.moderation import MODERATION_MODES, Moderator, load_moderation_rules
 from bot.timed_messages import TimedMessenger
 from bot.services.llm_service import LLMService
 
@@ -43,6 +44,7 @@ __all__ = [
     "llm_service",
     "timed_messenger",
     "recap_command",
+    "moderator",
 ]
 
 
@@ -125,6 +127,9 @@ IMAGES_MODE: str = _parse_images_mode(os.getenv("IMAGES_MODE"))
 RECAP_MODE: str = _parse_access_mode(os.getenv("RECAP_MODE"), default="on")
 RECAP_MINUTES: float = _parse_seconds(os.getenv("RECAP_MINUTES"), 15) or 15
 RECAP_COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("RECAP_COOLDOWN_SECONDS"), 300)
+# Moderation: off (default), flag (log only) or on (delete/timeout)
+_mod_mode = (os.getenv("MODERATION_MODE") or "").strip().lower()
+MODERATION_MODE: str = _mod_mode if _mod_mode in MODERATION_MODES else "off"
 # Seconds after a bot reply before the channel / the same viewer can trigger another
 COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("COOLDOWN_SECONDS"), 10)
 USER_COOLDOWN_SECONDS: float = _parse_seconds(os.getenv("USER_COOLDOWN_SECONDS"), 30)
@@ -162,6 +167,7 @@ channel_state: ChannelState = ChannelState(
         user_cooldown_seconds=USER_COOLDOWN_SECONDS,
         recap_mode=RECAP_MODE,
         recap_cooldown_seconds=RECAP_COOLDOWN_SECONDS,
+        moderation_mode=MODERATION_MODE,
     )
 )
 llm_service: LLMService = LLMService(
@@ -188,3 +194,5 @@ register_mod_commands(registry, channel_state)
 register_custom_commands(registry, load_custom_commands())
 # Timed messages from resources/timed_messages.json
 timed_messenger: TimedMessenger = TimedMessenger(load_timed_messages(), channel_state)
+# Moderation rules from resources/moderation.json (defaults if the file is missing)
+moderator: Moderator = Moderator(load_moderation_rules(), channel_state, LOG_DIR)
