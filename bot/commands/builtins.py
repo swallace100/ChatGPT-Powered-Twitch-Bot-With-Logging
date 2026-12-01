@@ -39,7 +39,7 @@ class BuiltinCommands:
         """Describe the bot and its purpose."""
         return (
             "HeyGuys 👋 I’m an AI-powered chatbot. "
-            " I hang out in offline chat to keep things lively — "
+            " I hang out in chat to keep things lively — "
             "ask me for $joke, $trivia, $story, $nickname, or $image. ✨"
         )
 

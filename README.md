@@ -11,7 +11,7 @@
 
 > An **AI-powered Twitch chatbot** built with Python 3.13+, EventSub WebSockets, and the LLM of your choice.
 
-This bot keeps **offline Twitch chats alive** by telling jokes, sharing trivia, generating nicknames, and creating AI-generated images while **logging every message** in neatly organized per-channel folders for later review or analytics.
+This bot keeps **Twitch chats lively**, live or offline, by telling jokes, sharing trivia, generating nicknames, and creating AI-generated images while **logging every message** in neatly organized per-channel folders for later review or analytics.
 
 ---
 
@@ -99,8 +99,11 @@ TWITCH_REFRESH_TOKEN=
 TWITCH_BOT_ID=your_numeric_id
 INITIAL_CHANNELS=riotgames
 PREFIX=$
+RUN_WHEN_LIVE=true
 LOG_DIRECTORY=logs
 ```
+
+`RUN_WHEN_LIVE` controls whether the bot answers commands during a stream. It defaults to `true`. Set it to `false` to have the bot respond only while the channel is offline; chat is logged either way.
 
 Then run the helper to obtain a valid Twitch access token:
 
