@@ -36,6 +36,9 @@ TOKEN_URL = "https://id.twitch.tv/oauth2/token"
 # Keys we expect in appSettings.env (with defaults for non-secrets)
 DEFAULT_KEYS: Dict[str, str] = {
     "OPENAI_API_KEY": "",
+    "OPENAI_BASE_URL": "",
+    "OPENAI_MODEL": "",
+    "IMAGES_ENABLED": "",
     "TWITCH_ACCESS_TOKEN": "",
     "TWITCH_REFRESH_TOKEN": "",
     "TWITCH_CLIENT_ID": "",
