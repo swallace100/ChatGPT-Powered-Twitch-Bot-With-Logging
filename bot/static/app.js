@@ -227,3 +227,236 @@ setInterval(() => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") refresh();
 });
+
+// ======================= customization files =======================
+// Each form saves when you press its Save button (it's several fields at once),
+// unlike the channel settings above, which save as you change them.
+
+const $customization = document.getElementById("customization");
+const $reloadState = document.getElementById("reload-state");
+const forms = {};
+for (const form of $customization.querySelectorAll("form[data-kind]")) {
+  forms[form.dataset.kind] = form;
+}
+const savedState = {}; // kind -> JSON of what's saved, to tell when a form has changes
+let maxPersonality = 2000;
+let currentPrefix = "$";
+
+const lines = (text) =>
+  text
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+function numberOrText(input) {
+  // Send a number when there is one; otherwise the text, so the bot says what's wrong.
+  const v = input.value.trim();
+  return v !== "" && Number.isFinite(Number(v)) ? Number(v) : v;
+}
+
+// ---- lists of rows (text commands, timed messages) ----
+
+function addRow(form, values = {}) {
+  const templateId = form.dataset.kind === "commands" ? "command-row" : "message-row";
+  const row = document.getElementById(templateId).content.firstElementChild.cloneNode(true);
+  for (const [name, value] of Object.entries(values)) {
+    row.querySelector(`[name="${name}"]`).value = value;
+  }
+  for (const p of row.querySelectorAll("[data-prefix]")) p.textContent = currentPrefix;
+  row.querySelector("[data-remove]").addEventListener("click", () => {
+    row.remove();
+    updateDirty(form);
+  });
+  form.querySelector("[data-list]").append(row);
+  return row;
+}
+
+// ---- reading and filling each form ----
+
+const readers = {
+  personality: (f) => ({ text: f.elements.text.value }),
+  commands: (f) => {
+    const out = {};
+    for (const row of f.querySelectorAll(".list-row")) {
+      const name = row.querySelector('[name="name"]').value.trim().replace(/^[$!]/, "").toLowerCase();
+      out[name] = row.querySelector('[name="reply"]').value;
+    }
+    return out;
+  },
+  timed_messages: (f) => ({
+    interval_minutes: numberOrText(f.elements.interval_minutes),
+    min_chat_messages: numberOrText(f.elements.min_chat_messages),
+    messages: [...f.querySelectorAll('[name="message"]')].map((i) => i.value),
+  }),
+  moderation: (f) => {
+    const el = f.elements;
+    return {
+      action: el.action.value,
+      timeout_seconds: numberOrText(el.timeout_seconds),
+      flag_notice: el.flag_notice.checked,
+      links: { enabled: el["links.enabled"].checked, allow: lines(el["links.allow"].value) },
+      caps: {
+        enabled: el["caps.enabled"].checked,
+        min_length: numberOrText(el["caps.min_length"]),
+        max_percent: numberOrText(el["caps.max_percent"]),
+      },
+      repeats: {
+        enabled: el["repeats.enabled"].checked,
+        max_repeats: numberOrText(el["repeats.max_repeats"]),
+        window_seconds: numberOrText(el["repeats.window_seconds"]),
+      },
+      blocked_words: lines(el.blocked_words.value),
+    };
+  },
+};
+
+const PERSONALITY_SOURCES = {
+  file: "Saved in resources/personality.txt. Clear it and save to use BOT_PERSONALITY from appSettings.env instead.",
+  env: "From BOT_PERSONALITY in appSettings.env. Saving here creates resources/personality.txt, which is used instead.",
+  none: "No personality set. Saving here creates resources/personality.txt.",
+};
+
+const fillers = {
+  personality: (f, p) => {
+    f.elements.text.value = p.text;
+    maxPersonality = p.max_chars;
+    f.querySelector("[data-personality-source]").textContent = PERSONALITY_SOURCES[p.source];
+  },
+  commands: (f, commands) => {
+    f.querySelector("[data-list]").replaceChildren();
+    for (const [name, reply] of Object.entries(commands)) addRow(f, { name, reply });
+  },
+  timed_messages: (f, t) => {
+    f.elements.interval_minutes.value = t.interval_minutes;
+    f.elements.min_chat_messages.value = t.min_chat_messages;
+    f.querySelector("[data-list]").replaceChildren();
+    for (const message of t.messages) addRow(f, { message });
+  },
+  moderation: (f, r) => {
+    const el = f.elements;
+    el.action.value = r.action;
+    el.timeout_seconds.value = r.timeout_seconds;
+    el.flag_notice.checked = r.flag_notice;
+    el["links.enabled"].checked = r.links.enabled;
+    el["links.allow"].value = r.links.allow.join("\n");
+    el["caps.enabled"].checked = r.caps.enabled;
+    el["caps.min_length"].value = r.caps.min_length;
+    el["caps.max_percent"].value = r.caps.max_percent;
+    el["repeats.enabled"].checked = r.repeats.enabled;
+    el["repeats.max_repeats"].value = r.repeats.max_repeats;
+    el["repeats.window_seconds"].value = r.repeats.window_seconds;
+    el.blocked_words.value = r.blocked_words.join("\n");
+  },
+};
+
+function fillForm(kind, value) {
+  fillers[kind](forms[kind], value);
+  savedState[kind] = JSON.stringify(readers[kind](forms[kind]));
+  updateDirty(forms[kind]);
+}
+
+function fillAll(data) {
+  currentPrefix = data.prefix || "$";
+  for (const el of document.querySelectorAll("[data-prefix]")) el.textContent = currentPrefix;
+  for (const kind of Object.keys(forms)) fillForm(kind, data[kind]);
+}
+
+function isDirty(kind) {
+  return savedState[kind] !== undefined && JSON.stringify(readers[kind](forms[kind])) !== savedState[kind];
+}
+
+function updateDirty(form) {
+  const kind = form.dataset.kind;
+  form.querySelector("[data-save]").disabled = !isDirty(kind);
+  if (kind === "personality") {
+    const n = form.elements.text.value.trim().length;
+    const counter = form.querySelector("[data-counter]");
+    counter.textContent = `${n} / ${maxPersonality}`;
+    counter.classList.toggle("over", n > maxPersonality);
+  }
+}
+
+// ---- saving ----
+
+async function saveForm(form) {
+  const kind = form.dataset.kind;
+  if (!form.reportValidity()) return; // the browser points at the field to fix
+  const body = readers[kind](form);
+  if (kind === "commands") {
+    const names = Object.keys(body);
+    const rows = form.querySelectorAll(".list-row").length;
+    if (names.length !== rows) {
+      setSaveState(form, "Two commands have the same name.", true);
+      return;
+    }
+  }
+  setSaveState(form, "Saving…");
+  try {
+    const data = await api("PUT", `/api/customization/${kind}`, body);
+    // Refill only this form, so unsaved changes in the others are kept.
+    fillForm(kind, data[kind]);
+    setSaveState(form, "Saved");
+  } catch (err) {
+    setSaveState(form, err.message, true);
+  }
+}
+
+for (const form of Object.values(forms)) {
+  form.addEventListener("input", () => {
+    updateDirty(form);
+    // An error from the last save no longer applies once something changes.
+    const state = form.querySelector("[data-save-state]");
+    if (state.classList.contains("error")) setSaveState(form, "");
+  });
+  form.addEventListener("change", () => updateDirty(form));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    saveForm(form);
+  });
+  const add = form.querySelector("[data-add]");
+  if (add) {
+    add.addEventListener("click", () => {
+      addRow(form).querySelector("input").focus();
+      updateDirty(form);
+    });
+  }
+}
+
+// ---- reloading the files ----
+
+document.getElementById("reload-files").addEventListener("click", async () => {
+  const unsaved = Object.keys(forms).some(isDirty);
+  if (unsaved && !confirm("Reloading replaces the changes you haven't saved. Reload anyway?")) {
+    return;
+  }
+  $reloadState.textContent = "Reloading…";
+  $reloadState.classList.remove("error");
+  try {
+    const data = await api("POST", "/api/customization/reload", {});
+    fillAll(data.customization);
+    $reloadState.textContent = data.message;
+    $reloadState.classList.toggle("error", Object.keys(data.errors).length > 0);
+  } catch (err) {
+    $reloadState.textContent = err.message;
+    $reloadState.classList.add("error");
+  }
+});
+
+window.addEventListener("beforeunload", (event) => {
+  if (Object.keys(forms).some(isDirty)) event.preventDefault();
+});
+
+async function loadCustomization() {
+  let data;
+  try {
+    data = await api("GET", "/api/customization");
+  } catch {
+    return; // the banner explains what went wrong
+  }
+  if (!data.available) return;
+  $customization.hidden = false;
+  document.getElementById("customization-link").hidden = false;
+  fillAll(data);
+}
+
+loadCustomization();

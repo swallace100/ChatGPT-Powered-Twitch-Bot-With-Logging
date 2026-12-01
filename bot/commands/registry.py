@@ -79,6 +79,13 @@ class CommandRegistry:
         else:
             self._mod_only.discard(key)
 
+    def unregister(self, name: str) -> None:
+        """Remove a command (and its mod-only mark). Unknown names are ignored."""
+        key = name.strip().lower()
+        self._handlers.pop(key, None)
+        self._mod_only.discard(key)
+        self._aliases.discard(key)
+
     def is_mod_only(self, name: str | None) -> bool:
         """Return True if `name` is a registered mod-only command."""
         return bool(name) and name.strip().lower() in self._mod_only

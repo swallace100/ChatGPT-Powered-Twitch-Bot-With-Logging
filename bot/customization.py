@@ -6,12 +6,17 @@
 
 All three are optional. Each has an `_example` copy in resources/ to start from.
 A file that exists but can't be read stops the bot with a message saying what
-to fix, rather than silently ignoring it.
+to fix, rather than silently ignoring it. ($reload and the settings page reload
+the files while the bot runs; see bot/customizer.py.)
+
+Each file has a `parse_*` function that checks already-loaded data, so the
+settings page can check what was typed with the same rules before saving it.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -57,6 +62,22 @@ def _read_json(path: Path) -> Any:
         ) from None
 
 
+def write_json(path: Path, data: Any) -> None:
+    """Save `data` as readable JSON, replacing the file in one step."""
+    write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def write_text(path: Path, text: str) -> None:
+    """Save `text` to `path`, replacing the file in one step.
+
+    Writing a temporary file first means a crash can't leave half a file.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def load_personality(env_value: str = "", path: Path = PERSONALITY_PATH) -> str:
     """Return the personality text: the file if it exists, else BOT_PERSONALITY."""
     if path.exists():
@@ -68,7 +89,15 @@ def load_custom_commands(path: Path = COMMANDS_PATH) -> dict[str, str]:
     """Return {command name: reply} from commands.json, or {} if there is no file."""
     if not path.exists():
         return {}
-    data = _read_json(path)
+    return parse_custom_commands(_read_json(path), str(path))
+
+
+def parse_custom_commands(data: Any, path: str = "commands.json") -> dict[str, str]:
+    """Check text commands loaded from JSON and return {command name: reply}.
+
+    Raises:
+        CustomizationError: saying what to fix; `path` names the source.
+    """
     if not isinstance(data, dict):
         raise CustomizationError(
             f'{path} must be an object like {{"discord": "Join us at ..."}}'
@@ -92,7 +121,17 @@ def load_timed_messages(path: Path = TIMED_MESSAGES_PATH) -> TimedMessagesConfig
     """Return the timed-message settings, or an empty config if there is no file."""
     if not path.exists():
         return TimedMessagesConfig()
-    data = _read_json(path)
+    return parse_timed_messages(_read_json(path), str(path))
+
+
+def parse_timed_messages(
+    data: Any, path: str = "timed_messages.json"
+) -> TimedMessagesConfig:
+    """Check timed-message settings loaded from JSON.
+
+    Raises:
+        CustomizationError: saying what to fix; `path` names the source.
+    """
     if not isinstance(data, dict):
         raise CustomizationError(f'{path} must be an object with a "messages" list.')
 
@@ -121,3 +160,12 @@ def load_timed_messages(path: Path = TIMED_MESSAGES_PATH) -> TimedMessagesConfig
         interval_minutes=interval,
         min_chat_messages=min_chat,
     )
+
+
+def timed_messages_to_json(config: TimedMessagesConfig) -> dict[str, Any]:
+    """Return `config` in the timed_messages.json format."""
+    return {
+        "interval_minutes": config.interval_minutes,
+        "min_chat_messages": config.min_chat_messages,
+        "messages": list(config.messages),
+    }

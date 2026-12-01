@@ -68,7 +68,7 @@ class ModerationRules:
     blocked_words: list[str] = field(default_factory=list)
 
 
-def _section(data: dict, name: str, path: Path) -> dict:
+def _section(data: dict, name: str, path: str) -> dict:
     value = data.get(name, {})
     if not isinstance(value, dict):
         raise CustomizationError(f'{path}: "{name}" must be an object.')
@@ -77,10 +77,39 @@ def _section(data: dict, name: str, path: Path) -> dict:
 
 def load_moderation_rules(path: Path = MODERATION_PATH) -> ModerationRules:
     """Return rules from moderation.json, or the defaults if there is no file."""
-    rules = ModerationRules()
     if not path.exists():
-        return rules
-    data = _read_json(path)
+        return ModerationRules()
+    return parse_moderation_rules(_read_json(path), str(path))
+
+
+def rules_to_json(rules: ModerationRules) -> dict[str, Any]:
+    """Return `rules` in the moderation.json format."""
+    return {
+        "action": rules.action,
+        "timeout_seconds": rules.timeout_seconds,
+        "flag_notice": rules.flag_notice,
+        "links": {"enabled": rules.links_enabled, "allow": list(rules.link_allowlist)},
+        "caps": {
+            "enabled": rules.caps_enabled,
+            "min_length": rules.caps_min_length,
+            "max_percent": rules.caps_max_percent,
+        },
+        "repeats": {
+            "enabled": rules.repeats_enabled,
+            "max_repeats": rules.max_repeats,
+            "window_seconds": rules.repeat_window_seconds,
+        },
+        "blocked_words": list(rules.blocked_words),
+    }
+
+
+def parse_moderation_rules(data: Any, path: str = "moderation.json") -> ModerationRules:
+    """Check moderation rules loaded from JSON; missing settings use the defaults.
+
+    Raises:
+        CustomizationError: saying what to fix; `path` names the source.
+    """
+    rules = ModerationRules()
     if not isinstance(data, dict):
         raise CustomizationError(f"{path} must be a JSON object.")
 
@@ -184,16 +213,20 @@ class Moderator:
         log_dir: str | Path = "logs",
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
-        self.rules = rules
         self.state = state
         self.log_dir = Path(log_dir)
         self._clock = clock
         self._recent: dict[tuple[str, str], deque[tuple[float, str]]] = {}
+        self._warned_permission: set[str] = set()
+        self.set_rules(rules)
+
+    def set_rules(self, rules: ModerationRules) -> None:
+        """Use new rules from now on (used when moderation.json is reloaded)."""
+        self.rules = rules
         self._blocked = [
             re.compile(rf"(?<!\w){re.escape(w)}(?!\w)", re.IGNORECASE)
             for w in rules.blocked_words
         ]
-        self._warned_permission: set[str] = set()
 
     # ----- pure checks -----
 

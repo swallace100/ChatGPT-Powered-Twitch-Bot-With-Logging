@@ -10,14 +10,169 @@
 <body>
   <header class="page-header">
     <h1>Bot settings</h1>
-    <p class="lede">Changes apply right away and are saved, so they still apply after a restart. Mods can change the same settings from chat.</p>
+    <nav class="section-nav" aria-label="Sections">
+      <a href="#channels-section">Channels</a>
+      <a href="#customization" id="customization-link" hidden>Customization</a>
+    </nav>
   </header>
 
   <div id="banner" class="banner" role="alert" hidden></div>
 
-  <main id="channels" aria-live="polite">
-    <p class="muted">Loading…</p>
+  <main>
+    <section id="channels-section">
+      <h2 class="section-title">Channels</h2>
+      <p class="lede">Changes apply right away and are saved, so they still apply after a restart. Mods can change the same settings from chat.</p>
+      <div id="channels" aria-live="polite">
+        <p class="muted">Loading…</p>
+      </div>
+    </section>
+
+    <section id="customization" hidden>
+      <div class="section-head">
+        <h2 class="section-title">Customization</h2>
+        <span class="spacer"></span>
+        <span class="save-state" id="reload-state" aria-live="polite"></span>
+        <button type="button" class="button secondary" id="reload-files">Reload files</button>
+      </div>
+      <p class="lede">These apply to every channel and are saved to the files in <code>resources/</code>. If you edit those files by hand, press <strong>Reload files</strong> or type <code data-prefix>$</code><code>reload</code> in chat.</p>
+
+      <form class="card" data-kind="personality" novalidate>
+        <div class="card-head">
+          <h2>Personality</h2>
+          <span class="spacer"></span>
+          <span class="save-state" data-save-state aria-live="polite"></span>
+          <button type="submit" class="button" data-save disabled>Save</button>
+        </div>
+        <p class="hint">How the bot talks. It's included in every AI command ($joke, $story, $trivia, $nickname).</p>
+        <textarea name="text" rows="5" aria-label="Personality" placeholder="You are Sprocket, a cheerful robot sidekick who loves retro games."></textarea>
+        <div class="field-foot">
+          <span class="hint" data-personality-source></span>
+          <span class="hint" data-counter></span>
+        </div>
+      </form>
+
+      <form class="card" data-kind="commands">
+        <div class="card-head">
+          <h2>Text commands</h2>
+          <span class="spacer"></span>
+          <span class="save-state" data-save-state aria-live="polite"></span>
+          <button type="submit" class="button" data-save disabled>Save</button>
+        </div>
+        <p class="hint">Fixed replies that don't use the AI, so they're free and instant. <code>{user}</code> becomes the name of the viewer who asked.</p>
+        <div class="list" data-list></div>
+        <button type="button" class="link-button" data-add>+ Add a command</button>
+      </form>
+
+      <form class="card" data-kind="timed_messages">
+        <div class="card-head">
+          <h2>Timed messages</h2>
+          <span class="spacer"></span>
+          <span class="save-state" data-save-state aria-live="polite"></span>
+          <button type="submit" class="button" data-save disabled>Save</button>
+        </div>
+        <p class="hint">Posted in rotation in each channel, but only when enough time has passed and viewers have been chatting, so the bot never talks to an empty room.</p>
+        <div class="row">
+          <div class="label"><label class="name" for="tm-interval">Every</label><span class="hint">Shortest time between timed messages.</span></div>
+          <div class="control"><span class="number"><input id="tm-interval" name="interval_minutes" type="number" min="1" step="any" required><span class="unit">min</span></span></div>
+        </div>
+        <div class="row">
+          <div class="label"><label class="name" for="tm-min-chat">After at least</label><span class="hint">Viewer messages needed since the last timed message.</span></div>
+          <div class="control"><span class="number"><input id="tm-min-chat" name="min_chat_messages" type="number" min="0" step="1" required><span class="unit">messages</span></span></div>
+        </div>
+        <h3>Messages</h3>
+        <div class="list" data-list></div>
+        <button type="button" class="link-button" data-add>+ Add a message</button>
+      </form>
+
+      <form class="card" data-kind="moderation">
+        <div class="card-head">
+          <h2>Moderation rules</h2>
+          <span class="spacer"></span>
+          <span class="save-state" data-save-state aria-live="polite"></span>
+          <button type="submit" class="button" data-save disabled>Save</button>
+        </div>
+        <p class="hint">Used in channels where auto-moderation is set to Flag only or On. Mods, VIPs and the broadcaster are never moderated.</p>
+
+        <div class="row">
+          <div class="label"><span class="name">When a rule is broken</span><span class="hint">What happens in channels set to On.</span></div>
+          <div class="control">
+            <div class="segmented" role="radiogroup" aria-label="When a rule is broken">
+              <label><input type="radio" name="action" value="delete"><span>Delete the message</span></label>
+              <label><input type="radio" name="action" value="timeout"><span>Time out the user</span></label>
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="label"><label class="name" for="mod-timeout">Timeout length</label></div>
+          <div class="control"><span class="number"><input id="mod-timeout" name="timeout_seconds" type="number" min="1" max="1209600" step="1" required><span class="unit">sec</span></span></div>
+        </div>
+        <div class="row">
+          <div class="label"><span class="name">Tell mods in chat</span><span class="hint">In Flag only channels, post "Heads up mods…" when a message breaks a rule.</span></div>
+          <div class="control"><label class="switch"><input type="checkbox" name="flag_notice"><span class="track" aria-hidden="true"></span><span class="switch-label">Post a notice</span></label></div>
+        </div>
+
+        <h3>Links</h3>
+        <div class="row">
+          <div class="label"><span class="name">Catch links</span><span class="hint">Except the allowed sites below and their subdomains.</span></div>
+          <div class="control"><label class="switch"><input type="checkbox" name="links.enabled"><span class="track" aria-hidden="true"></span><span class="switch-label">On</span></label></div>
+        </div>
+        <div class="stacked">
+          <label class="name" for="mod-allow">Allowed sites</label>
+          <span class="hint">One per line, e.g. twitch.tv</span>
+          <textarea id="mod-allow" name="links.allow" rows="3"></textarea>
+        </div>
+
+        <h3>Capital letters</h3>
+        <div class="row">
+          <div class="label"><span class="name">Catch shouting</span><span class="hint">Emotes don't count.</span></div>
+          <div class="control"><label class="switch"><input type="checkbox" name="caps.enabled"><span class="track" aria-hidden="true"></span><span class="switch-label">On</span></label></div>
+        </div>
+        <div class="row">
+          <div class="label"><label class="name" for="mod-caps-len">Messages with at least</label></div>
+          <div class="control"><span class="number"><input id="mod-caps-len" name="caps.min_length" type="number" min="1" step="1" required><span class="unit">letters</span></span></div>
+        </div>
+        <div class="row">
+          <div class="label"><label class="name" for="mod-caps-pct">Where more than</label><span class="hint">…are capitals.</span></div>
+          <div class="control"><span class="number"><input id="mod-caps-pct" name="caps.max_percent" type="number" min="0" max="100" step="any" required><span class="unit">%</span></span></div>
+        </div>
+
+        <h3>Repeated messages</h3>
+        <div class="row">
+          <div class="label"><span class="name">Catch repeats</span><span class="hint">A viewer sending the same message over and over.</span></div>
+          <div class="control"><label class="switch"><input type="checkbox" name="repeats.enabled"><span class="track" aria-hidden="true"></span><span class="switch-label">On</span></label></div>
+        </div>
+        <div class="row">
+          <div class="label"><label class="name" for="mod-repeats">More than</label></div>
+          <div class="control"><span class="number"><input id="mod-repeats" name="repeats.max_repeats" type="number" min="1" step="1" required><span class="unit">times</span></span></div>
+        </div>
+        <div class="row">
+          <div class="label"><label class="name" for="mod-window">Within</label></div>
+          <div class="control"><span class="number"><input id="mod-window" name="repeats.window_seconds" type="number" min="1" step="any" required><span class="unit">sec</span></span></div>
+        </div>
+
+        <h3>Blocked words</h3>
+        <div class="stacked">
+          <span class="hint">Words or phrases that are never allowed, one per line. Whole words only, any capitalization.</span>
+          <textarea name="blocked_words" rows="4" aria-label="Blocked words"></textarea>
+        </div>
+      </form>
+    </section>
   </main>
+
+  <template id="command-row">
+    <div class="list-row">
+      <span class="command-name"><span class="prefix" data-prefix>$</span><input name="name" aria-label="Command name" placeholder="discord" required pattern="[$!]?[A-Za-z0-9_\-]{1,25}" maxlength="26" title="Letters, numbers, _ or -, up to 25 characters"></span>
+      <input name="reply" class="grow" aria-label="Reply" placeholder="Join the community Discord: https://discord.gg/your-invite" required maxlength="500">
+      <button type="button" class="icon-button" data-remove aria-label="Remove this command">✕</button>
+    </div>
+  </template>
+
+  <template id="message-row">
+    <div class="list-row">
+      <input name="message" class="grow" aria-label="Timed message" placeholder="Enjoying the stream? Hit follow so you don't miss the next one!" required maxlength="500">
+      <button type="button" class="icon-button" data-remove aria-label="Remove this message">✕</button>
+    </div>
+  </template>
 
   <template id="channel-template">
     <section class="card">

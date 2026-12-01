@@ -28,7 +28,7 @@ Planned work, roughly in order. Each phase is its own branch and pull request.
 - [x] Personality: `BOT_PERSONALITY` (or `resources/personality.txt`) used as the system prompt for AI commands
 - [x] Custom text commands from `resources/commands.json` (`$discord`, `$socials`, …), no AI call
 - [x] Timed messages posted every N minutes, only while chat is active
-- [ ] Later: a mod command to reload these files without restarting
+- [x] Later: a mod command to reload these files without restarting (`$reload`)
 
 ## ✅ Phase 5 – `$recap`
 
@@ -48,7 +48,7 @@ Planned work, roughly in order. Each phase is its own branch and pull request.
 - [x] Save changed channel settings to `resources/channel_settings.json` and load them on start (only values that differ from the env file); mod commands are saved too
 - [x] Settings page at `http://localhost:<DASHBOARD_PORT>` with the same settings as the mod commands, saved as you change them, plus reset to defaults
 - [x] Localhost only, with a secret link printed at startup
-- [ ] Later: edit the personality, text commands, timed messages and moderation rules on the page, and reload them without restarting
+- [x] Later: edit the personality, text commands, timed messages and moderation rules on the page, and reload them without restarting
 
 ## ✅ Cleanup
 

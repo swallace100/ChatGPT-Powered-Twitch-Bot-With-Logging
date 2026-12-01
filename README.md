@@ -32,9 +32,9 @@ This bot keeps **Twitch chats lively**, live or offline, by telling jokes, shari
   | `$image <desc>` | AI-generated images (off, on, or mods/VIPs only) |
   | `$recap [minutes]` | AI summary of recent chat for people who just arrived |
 - **Mod controls**: pause the bot, change cooldowns, and control who can use images and recaps from chat
-- **Settings page**: change the same settings in your browser instead of typing commands, saved across restarts
+- **Settings page**: change channel settings, the personality, text commands, timed messages and moderation rules in your browser, saved across restarts
 - **Auto-moderation** (off by default): flag or remove links, spam, caps and blocked words
-- **Make it yours**: give the bot a personality, add text commands like `$discord`, and post timed messages while chat is active
+- **Make it yours**: give the bot a personality, add text commands like `$discord`, and post timed messages while chat is active; change them without restarting
 - **Structured chat logging** to `logs/<channel>/<date>/`
 - **Per-channel and per-viewer cooldowns** to avoid spam
 - **Clean modular architecture** (LLM service, Twitch API helper, command registry)
@@ -52,7 +52,7 @@ bot/
     __init__.py
     registry.py        # CommandRegistry + CommandContext
     builtins.py        # about, inputs, joke, nickname, story, trivia, image
-    mod.py             # mod-only controls: bot, cooldown, images, recapmode, modmode, modhelp
+    mod.py             # mod-only controls: bot, cooldown, images, recapmode, modmode, reload, modhelp
     recap.py           # $recap: summarize recent chat from the logs
     custom.py          # text commands from resources/commands.json
   services/
@@ -62,7 +62,8 @@ bot/
   channel_state.py     # Per-channel settings (checked and saved) and cooldowns
   dashboard.py         # Settings page server (localhost only)
   static/              # The settings page: index.html, app.js, style.css
-  customization.py     # Loads personality, custom commands and timed messages
+  customization.py     # Reads and checks personality, custom commands and timed messages
+  customizer.py        # Applies those files (and moderation rules); reloads and saves them
   timed_messages.py    # Posts timed messages while chat is active
   moderation.py        # Rule-based auto-moderation (flag, delete, timeout)
   app.py               # Wire everything together and run
@@ -217,9 +218,10 @@ Moderators and the broadcaster can control the bot from chat. Viewers and VIPs c
 | `$recapmode off\|on\|mods` | Change who can use `$recap`. |
 | `$modmode off\|flag\|on` | Change auto-moderation for this channel. |
 | `$images off\|on\|mods` | Change who can use `$image`. |
+| `$reload` | Reload the [customization files](#-customizing-the-bot) after editing them, without restarting. |
 | `$modhelp` | List the mod commands. |
 
-Changes apply only to the channel they're typed in, and are saved so they still apply after a restart. You can also make them on the [settings page](#%EF%B8%8F-settings-page).
+Changes apply only to the channel they're typed in, and are saved so they still apply after a restart. You can also make them on the [settings page](#%EF%B8%8F-settings-page). (`$reload` applies to every channel.)
 
 ### 🎛️ Settings page
 
@@ -240,6 +242,8 @@ Open it to see a card for each channel in `INITIAL_CHANNELS`, with the bot on/of
 - **Only from this computer.** The page listens on `127.0.0.1`, so other devices on your network can't open it.
 - **The link is the key.** It contains a secret that changes every time the bot starts. Anyone without the current link gets "use the link the bot printed". After a restart, open the new link.
 - If the port is taken, the bot prints a warning and runs without the page.
+
+Below the channels, the **Customization** section edits the personality, text commands, timed messages and moderation rules. These apply to every channel. Each one has its own **Save** button: the bot checks what you typed with the same rules as the files, and if something's wrong it says what to fix and saves nothing. Saved changes are written to the files in `resources/` and take effect right away. If you've edited the files by hand, press **Reload files** (or type `$reload` in chat) to load them.
 
 **Where changes are saved.** Changes from the page and from mod commands are written to `resources/channel_settings.json` (git-ignored) and loaded on the next start. Only settings that differ from `appSettings.env` are saved, so anything you haven't changed still follows the env file. To start over, use **Reset to defaults** or delete the file.
 
@@ -291,7 +295,9 @@ Each recap is one AI request with up to about 6,000 characters of chat, more tha
 
 ### 🎨 Customizing the bot
 
-Three optional files in `resources/` let you make the bot your own. Copy an `_example` file, drop `_example` from the name, and edit it. Your copies are git-ignored. Changes take effect when the bot restarts. If a file has a mistake, the bot won't start and tells you what to fix.
+Three optional files in `resources/` let you make the bot your own (a fourth, `moderation.json`, holds the [moderation rules](#-auto-moderation)). Copy an `_example` file, drop `_example` from the name, and edit it, or edit them all on the [settings page](#%EF%B8%8F-settings-page). Your copies are git-ignored.
+
+After editing a file by hand, type `$reload` in chat (or press **Reload files** on the settings page) to apply it without restarting. If a file has a mistake, `$reload` says what to fix and keeps using the previous version. At startup, a file with a mistake stops the bot with the same message.
 
 **Personality** (`resources/personality.txt`). Describes how the bot talks; it's included in every AI command (`$joke`, `$story`, `$trivia`, `$nickname`). For a one-liner, set `BOT_PERSONALITY=` in `appSettings.env` instead; the file wins if both exist.
 
@@ -324,16 +330,6 @@ You speak with upbeat energy, make the occasional gaming pun, and never punch do
 
 ## 🚀 Usage
 
-- On startup, the bot connects to Twitch’s EventSub WebSocket (`wss://eventsub.wss.twitch.tv/ws`).
-- Subscribes to `channel.chat.message` events for each channel in `INITIAL_CHANNELS`.
-- On receiving a chat message:
-  - Logs it to disk
-  - Checks for command prefixes
-  - Dispatches to the matching command handler
-- Sends responses back via POST /helix/chat/messages (requires user:write:chat scope).
-
-## Usage
-
 ```bash
 make install-dev
 make run
@@ -345,13 +341,12 @@ Or manually:
 python main.py
 ```
 
-Once running, the bot will:
+Once running, the bot:
 
-1. Connect to the EventSub WebSocket (`wss://eventsub.wss.twitch.tv/ws`).
-
-2. Subscribe to `channel.chat.message` events for each channel listed in `INITIAL_CHANNELS`.
-
-3. Log all messages and respond when commands are invoked.
+1. Connects to Twitch's EventSub WebSocket (`wss://eventsub.wss.twitch.tv/ws`).
+2. Subscribes to `channel.chat.message` events for each channel listed in `INITIAL_CHANNELS`.
+3. Logs every chat message to disk, and runs the matching command when a message starts with a command prefix.
+4. Sends replies through `POST /helix/chat/messages` (needs the `user:write:chat` scope).
 
 Example:
 

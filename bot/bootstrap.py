@@ -15,16 +15,12 @@ from bot.commands import (
     CommandRegistry,
     RecapCommand,
     register_builtins,
-    register_custom_commands,
     register_mod_commands,
     register_recap,
 )
-from bot.customization import (
-    load_custom_commands,
-    load_personality,
-    load_timed_messages,
-)
-from bot.moderation import Moderator, load_moderation_rules
+from bot.customization import TimedMessagesConfig
+from bot.customizer import Customizations
+from bot.moderation import ModerationRules, Moderator
 from bot.services.llm_service import LLMService
 from bot.timed_messages import TimedMessenger
 
@@ -50,6 +46,7 @@ __all__ = [
     "timed_messenger",
     "recap_command",
     "moderator",
+    "customizations",
     "require_settings",
 ]
 
@@ -143,7 +140,7 @@ LLM_BASE_URL: str = os.getenv("LLM_BASE_URL", "") or ""
 LLM_MODEL: str = os.getenv("LLM_MODEL", "") or ""
 LLM_API_KEY: str = os.getenv("LLM_API_KEY", "") or ""  # blank for local servers
 # Short personality line; resources/personality.txt takes precedence if it exists
-BOT_PERSONALITY: str = load_personality(os.getenv("BOT_PERSONALITY", "") or "")
+BOT_PERSONALITY: str = (os.getenv("BOT_PERSONALITY", "") or "").strip()
 # $image: off, on (everyone), or mods (mods, VIPs and broadcaster)
 IMAGES_MODE: str = _parse_images_mode(os.getenv("IMAGES_MODE"))
 # $recap: off, on (default) or mods; window in minutes; seconds between recaps
@@ -207,7 +204,6 @@ llm_service: LLMService = LLMService(
     model=LLM_MODEL,
     api_key=LLM_API_KEY,
     log_dir=LOG_DIR,
-    personality=BOT_PERSONALITY,
 )
 register_builtins(registry, llm_service, channel_state)
 recap_command: RecapCommand = register_recap(
@@ -220,11 +216,18 @@ recap_command: RecapCommand = register_recap(
         prefixes=PREFIXES,
     ),
 )
-register_mod_commands(registry, channel_state)
-# Custom text commands from resources/commands.json (registered last so they
-# can't replace built-in or mod commands)
-register_custom_commands(registry, load_custom_commands())
-# Timed messages from resources/timed_messages.json
-timed_messenger: TimedMessenger = TimedMessenger(load_timed_messages(), channel_state)
-# Moderation rules from resources/moderation.json (defaults if the file is missing)
-moderator: Moderator = Moderator(load_moderation_rules(), channel_state, LOG_DIR)
+timed_messenger: TimedMessenger = TimedMessenger(TimedMessagesConfig(), channel_state)
+moderator: Moderator = Moderator(ModerationRules(), channel_state, LOG_DIR)
+# The files in resources/: personality, text commands, timed messages and
+# moderation rules. $reload and the settings page reload them while running.
+customizations: Customizations = Customizations(
+    registry,
+    llm_service,
+    timed_messenger,
+    moderator,
+    recap_command,
+    env_personality=BOT_PERSONALITY,
+)
+register_mod_commands(registry, channel_state, reload=customizations.reload)
+# Loaded after the built-in and mod commands so text commands can't replace them.
+customizations.load_all()
